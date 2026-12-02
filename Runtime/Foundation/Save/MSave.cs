@@ -13,6 +13,7 @@ namespace MFramework
         private readonly IMSaveStorage _storage;
         private readonly IMSaveSerializer<T> _serializer;
         private readonly Dictionary<int, IMSaveMigration> _migrations = new Dictionary<int, IMSaveMigration>();
+        private readonly bool _verifyRoundTrip;
 
         /// <summary>创建存档服务；不会立即读取磁盘，也不会自动注册为全局框架模块。</summary>
         /// <param name="storage">持久化后端，不能为 null。</param>
@@ -20,12 +21,14 @@ namespace MFramework
         /// <param name="schemaVersion">当前业务结构版本，必须大于零。</param>
         /// <param name="contentVersion">内容版本元数据，例如配置表版本。</param>
         /// <param name="migrations">可选的逐版本迁移步骤；同一起始版本不能重复。</param>
+        /// <param name="verifyRoundTrip">保存写入前是否执行一次内存反序列化回读校验；默认开启，追求低 GC 时可关闭。</param>
         public MSave(
             IMSaveStorage storage,
             IMSaveSerializer<T> serializer,
             int schemaVersion = 1,
             string contentVersion = "",
-            IEnumerable<IMSaveMigration> migrations = null)
+            IEnumerable<IMSaveMigration> migrations = null,
+            bool verifyRoundTrip = true)
         {
             _storage = storage ?? throw new ArgumentNullException(nameof(storage));
             _serializer = serializer ?? throw new ArgumentNullException(nameof(serializer));
@@ -46,6 +49,7 @@ namespace MFramework
 
             SchemaVersion = schemaVersion;
             ContentVersion = contentVersion;
+            _verifyRoundTrip = verifyRoundTrip;
             if (migrations == null)
             {
                 return;
@@ -73,6 +77,38 @@ namespace MFramework
         /// <summary>后续 Save 使用的内容版本。</summary>
         public string ContentVersion { get; }
 
+        /// <summary>获取保存前是否执行内存回读验证。</summary>
+        public bool VerifyRoundTrip => _verifyRoundTrip;
+
+        /// <summary>
+        /// 检查指定槽位是否存在主档或备份文件（适合主菜单判断“继续游戏”按钮是否可用）。
+        /// </summary>
+        /// <param name="slot">1 至 64 个 ASCII 字母、数字、下划线或短横线组成的槽名。</param>
+        /// <returns>主档或备份任意一项存在时返回 <see langword="true"/>。</returns>
+        public bool Exists(string slot)
+        {
+            MSaveSlot.Validate(slot);
+            lock (_storage.GetSynchronizationRoot(slot))
+            {
+                return _storage.Exists(slot, MSaveSource.Main)
+                    || _storage.Exists(slot, MSaveSource.Backup);
+            }
+        }
+
+        /// <summary>
+        /// 删除指定槽位的主档与备份（适合“删除存档”或开发期清理旧结构数据）。
+        /// </summary>
+        /// <param name="slot">合法槽名。</param>
+        /// <returns>成功删除已有存档文件时返回 <see langword="true"/>；槽位原本为空时返回 <see langword="false"/>。</returns>
+        public bool Delete(string slot)
+        {
+            MSaveSlot.Validate(slot);
+            lock (_storage.GetSynchronizationRoot(slot))
+            {
+                return _storage.Delete(slot);
+            }
+        }
+
         /// <summary>读取主档并在内存副本上按需执行版本迁移。</summary>
         /// <param name="slot">1 至 64 个 ASCII 字母、数字、下划线或短横线组成的槽名。</param>
         /// <returns>包含数据、元数据或明确故障状态的回执；主档缺失而备份存在时返回 RecoveryRequired。</returns>
@@ -84,7 +120,7 @@ namespace MFramework
                 try
                 {
                     byte[] main = _storage.Read(slot, MSaveSource.Main);
-                    if (main == null && _storage.Read(slot, MSaveSource.Backup) != null)
+                    if (main == null && _storage.Exists(slot, MSaveSource.Backup))
                     {
                         return Failure(MSaveStatus.RecoveryRequired, "主档缺失但备份存在，请显式读取或恢复备份。");
                     }
@@ -148,19 +184,28 @@ namespace MFramework
         /// </summary>
         /// <param name="slot">合法槽名。</param>
         /// <param name="value">要保存的完整快照。</param>
+        /// <param name="forceReset">
+        /// 为 <see langword="true"/> 时，即使旧档损坏、缺少主档仅余备份或处于不兼容旧版本，也会先清空槽位再写入全新第 1 版存档（适合“开始新游戏”或开发期改表重置）。
+        /// </param>
         /// <returns>保存结果回执。</returns>
-        public MSaveResult<T> SaveOrOverwrite(string slot, T value)
+        public MSaveResult<T> SaveOrOverwrite(string slot, T value, bool forceReset = false)
         {
             MSaveSlot.Validate(slot);
             lock (_storage.GetSynchronizationRoot(slot))
             {
                 try
                 {
+                    if (forceReset)
+                    {
+                        _storage.Delete(slot);
+                        return Publish(slot, value, 1, ContentVersion, false, false);
+                    }
+
                     byte[] main = _storage.Read(slot, MSaveSource.Main);
                     long currentRevision = 0;
                     if (main == null)
                     {
-                        if (_storage.Read(slot, MSaveSource.Backup) != null)
+                        if (_storage.Exists(slot, MSaveSource.Backup))
                         {
                             return Failure(MSaveStatus.RecoveryRequired, "备份存在，不能把缺失的主档当作新槽覆盖。");
                         }
@@ -186,6 +231,17 @@ namespace MFramework
         }
 
         /// <summary>
+        /// 清空指定槽位的任何旧主档与备份，并写入全新初始快照（等同于 <c>SaveOrOverwrite(slot, value, forceReset: true)</c>）。
+        /// </summary>
+        /// <param name="slot">合法槽名。</param>
+        /// <param name="value">全新游戏的初始快照。</param>
+        /// <returns>保存结果回执。</returns>
+        public MSaveResult<T> ResetAndSave(string slot, T value)
+        {
+            return SaveOrOverwrite(slot, value, true);
+        }
+
+        /// <summary>
         /// 将完整快照作为下一修订发布。默认 expected=null 仅允许创建全新槽；
         /// 更新已有存档时传入最近一次 Load 或 Save 成功结果的 Metadata（乐观并发控制）。
         /// </summary>
@@ -205,7 +261,7 @@ namespace MFramework
                     Guid currentCommitId = Guid.Empty;
                     if (main == null)
                     {
-                        if (_storage.Read(slot, MSaveSource.Backup) != null)
+                        if (_storage.Exists(slot, MSaveSource.Backup))
                         {
                             return Failure(MSaveStatus.RecoveryRequired, "备份存在，不能把缺失的主档当作新槽覆盖。");
                         }
@@ -326,7 +382,11 @@ namespace MFramework
                     throw new InvalidOperationException("序列化器返回了 null。");
                 }
 
-                _serializer.Deserialize((byte[])payload.Clone());
+                if (_verifyRoundTrip)
+                {
+                    _serializer.Deserialize((byte[])payload.Clone());
+                }
+
                 bytes = new MSaveEnvelope(metadata, payload).Encode();
             }
             catch (Exception exception)

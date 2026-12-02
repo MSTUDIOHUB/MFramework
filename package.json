@@ -1,6 +1,6 @@
 {
   "name": "com.mstudio.mframework",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "MFramework",
   "description": "MSTUDIO 面向团结引擎与 Unity 的轻量运行时框架，提供中文使用手册和 API 参考。",
   "unity": "2022.3",
@@ -28,5 +28,12 @@
     "addressables",
     "scene-flow",
     "minigame"
+  ],
+  "samples": [
+    {
+      "displayName": "QuickStart 最小闭环示例",
+      "description": "零美术与零 Addressables 前置配置，挂载单个脚本即可运行体验 MGameEntry、UI 导航与确认弹窗、事件总线、Tween 动画、对象池、可恢复随机流与本地存档。",
+      "path": "Samples~/QuickStart"
+    }
   ]
 }

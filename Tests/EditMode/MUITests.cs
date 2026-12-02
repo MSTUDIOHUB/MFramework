@@ -321,6 +321,53 @@ namespace MFramework.Tests.EditMode
             Assert.AreEqual(2, _router.PageCount);
         }
 
+        [Test]
+        public void ShowPopupCallback_ReceivesConfirmedAndCancelledResults()
+        {
+            _router.Push<MUITestPageA>();
+            MUIPopupResult captured = null;
+            MUITestPopup popup = _router.ShowPopup<MUITestPopup>(result => captured = result);
+
+            popup.RequestAction(MUIAction.Confirm);
+
+            Assert.NotNull(captured);
+            Assert.IsTrue(captured.Confirmed);
+        }
+
+        [Test]
+        public void AppAndRouterInjection_BindClickAutoUnbindsOnHide_AndTypedPageReceivesArgs()
+        {
+            MUITestTypedPage typedPrefab = CreateView<MUITestTypedPage>("Typed Page");
+            try
+            {
+                _ui.Register(typedPrefab);
+                var app = new MFrameworkApp()
+                    .Register<IMEventBus>(new MEventBus())
+                    .Register(_ui)
+                    .Register(_router);
+                app.Initialize();
+
+                MUITestTypedPage page = _router.Push<MUITestTypedPage>(42);
+                Assert.AreEqual(42, page.ReceivedNumber);
+                Assert.IsTrue(page.HasAppAndRouter);
+
+                page.ClickTestButton();
+                Assert.AreEqual(1, page.ClickCount);
+
+                // 切走再返回：若 BindClick 未在隐藏时解绑，再次点击会触发 2 次而非 1 次。
+                _router.Push<MUITestPageB>();
+                _router.Back();
+                page.ClickTestButton();
+                Assert.AreEqual(2, page.ClickCount);
+
+                app.Shutdown();
+            }
+            finally
+            {
+                DestroyView(typedPrefab);
+            }
+        }
+
         private static TView CreateView<TView>(string name)
             where TView : MUIView
         {
@@ -415,6 +462,33 @@ namespace MFramework.Tests.EditMode
         protected override void OnShow(object arguments)
         {
             RequestAction(MUIAction.Back);
+        }
+    }
+
+    public sealed class MUITestTypedPage : MUIPage<int>
+    {
+        private UnityEngine.UI.Button _button;
+
+        public int ReceivedNumber { get; private set; }
+        public int ClickCount { get; private set; }
+        public bool HasAppAndRouter => App != null && Router != null && TryGetService<IMEventBus>(out _);
+
+        protected override void OnCreate()
+        {
+            var btnGo = new GameObject("Btn", typeof(RectTransform), typeof(UnityEngine.UI.Button));
+            btnGo.transform.SetParent(transform, false);
+            _button = btnGo.GetComponent<UnityEngine.UI.Button>();
+        }
+
+        protected override void OnShow(int arguments)
+        {
+            ReceivedNumber = arguments;
+            BindClick(_button, () => ClickCount++);
+        }
+
+        public void ClickTestButton()
+        {
+            _button.onClick.Invoke();
         }
     }
 

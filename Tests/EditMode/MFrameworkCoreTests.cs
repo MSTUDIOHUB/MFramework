@@ -77,6 +77,39 @@ namespace MFramework.Tests.EditMode
             Assert.AreEqual(MFrameworkAppState.Shutdown, app.State);
         }
 
+        [Test]
+        public void TickFailureInEarlierModuleStillTicksSubsequentModules()
+        {
+            List<string> calls = new List<string>();
+            FailingTickModule failing = new FailingTickModule(calls);
+            TestModule<SecondModuleTag> second = new TestModule<SecondModuleTag>("second", calls);
+            MFrameworkApp app = new MFrameworkApp()
+                .Register(failing)
+                .Register(second);
+
+            app.Initialize();
+            Assert.Throws<InvalidOperationException>(() => app.Tick(new MFrameTime(0.1f, 0.1f)));
+
+            CollectionAssert.AreEqual(new[] { "second.init", "failing.tick", "second.tick" }, calls);
+            app.Shutdown();
+        }
+
+        private sealed class FailingTickModule : IMFrameworkTickable
+        {
+            private readonly List<string> _calls;
+
+            public FailingTickModule(List<string> calls)
+            {
+                _calls = calls;
+            }
+
+            public void Tick(MFrameTime time)
+            {
+                _calls.Add("failing.tick");
+                throw new InvalidOperationException("expected tick failure");
+            }
+        }
+
         private sealed class FirstModuleTag
         {
         }

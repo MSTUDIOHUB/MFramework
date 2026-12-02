@@ -16,7 +16,10 @@ namespace MFramework
         private readonly Transform _overlayLayer;
         private readonly Dictionary<Type, MUIView> _prefabs = new Dictionary<Type, MUIView>();
         private readonly Dictionary<Type, MUIView> _instances = new Dictionary<Type, MUIView>();
+        private MFrameworkApp _app;
         private bool _isDisposed;
+
+        internal MUIRouter AttachedRouter { get; set; }
 
         /// <summary>使用三个明确的 Canvas 层级创建 UGUI 服务。</summary>
         /// <param name="pageLayer">完整菜单页面的父级。</param>
@@ -48,20 +51,45 @@ namespace MFramework
         public MUIService Register<TView>(TView prefab)
             where TView : MUIView
         {
-            ThrowIfDisposed();
+            return RegisterByType(typeof(TView), prefab);
+        }
 
+        /// <summary>按照预制体实例的具体运行时视图类型注册预制体。</summary>
+        /// <param name="prefab">继承自 <see cref="MUIPage"/>、<see cref="MUIPopup"/> 或 <see cref="MUIOverlay"/> 的预制体。</param>
+        /// <returns>当前服务，便于链式调用。</returns>
+        public MUIService Register(MUIView prefab)
+        {
             if (prefab == null)
             {
                 throw new ArgumentNullException(nameof(prefab));
             }
 
-            Type type = typeof(TView);
-            if (_prefabs.ContainsKey(type))
+            return RegisterByType(prefab.GetType(), prefab);
+        }
+
+        /// <summary>批量注册一个 <see cref="MUICatalog"/> 中配置的全部界面预制体。</summary>
+        /// <param name="catalog">在 Inspector 中配置好的界面清单资产。</param>
+        /// <returns>当前服务，便于链式调用。</returns>
+        public MUIService RegisterCatalog(MUICatalog catalog)
+        {
+            ThrowIfDisposed();
+            if (catalog == null)
             {
-                throw new InvalidOperationException($"视图类型 {type.FullName} 已经注册了 UGUI 预制体，不能重复注册。");
+                throw new ArgumentNullException(nameof(catalog));
             }
 
-            _prefabs.Add(type, prefab);
+            IReadOnlyList<MUIView> views = catalog.Views;
+            for (int i = 0; i < views.Count; i++)
+            {
+                MUIView view = views[i];
+                if (view == null)
+                {
+                    throw new ArgumentException($"MUICatalog '{catalog.name}' 的第 {i} 项预制体引用为空。", nameof(catalog));
+                }
+
+                Register(view);
+            }
+
             return this;
         }
 
@@ -119,12 +147,17 @@ namespace MFramework
             return false;
         }
 
-        /// <summary>不执行额外工作，因为视图预制体会在启动阶段显式注册。</summary>
+        /// <summary>关联框架应用，并向已创建的缓存视图注入 <see cref="MFrameworkApp"/>。</summary>
         /// <param name="app">持有此模块的框架应用。</param>
         /// <exception cref="ObjectDisposedException">服务已经释放。</exception>
         public void Initialize(MFrameworkApp app)
         {
             ThrowIfDisposed();
+            _app = app;
+            foreach (KeyValuePair<Type, MUIView> pair in _instances)
+            {
+                pair.Value?.AttachApp(app);
+            }
         }
 
         /// <summary>销毁全部缓存视图实例。</summary>
@@ -145,6 +178,8 @@ namespace MFramework
 
             _isDisposed = true;
             ViewCreated = null;
+            AttachedRouter = null;
+            _app = null;
             var exceptions = new List<Exception>();
 
             try
@@ -250,6 +285,8 @@ namespace MFramework
             {
                 instance.gameObject.name = prefab.gameObject.name;
                 instance.gameObject.SetActive(false);
+                instance.AttachApp(_app);
+                instance.AttachRouter(AttachedRouter);
                 instance.CreateView();
             }
             catch
@@ -261,6 +298,25 @@ namespace MFramework
             _instances[viewType] = instance;
             NotifyViewCreated(instance);
             return instance;
+        }
+
+        private MUIService RegisterByType(Type type, MUIView prefab)
+        {
+            ThrowIfDisposed();
+
+            if (prefab == null)
+            {
+                throw new ArgumentNullException(nameof(prefab));
+            }
+
+            GetLayer(type);
+            if (_prefabs.ContainsKey(type))
+            {
+                throw new InvalidOperationException($"视图类型 {type.FullName} 已经注册了 UGUI 预制体，不能重复注册。");
+            }
+
+            _prefabs.Add(type, prefab);
+            return this;
         }
 
         private void NotifyViewCreated(MUIView instance)

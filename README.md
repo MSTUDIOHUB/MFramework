@@ -9,39 +9,112 @@ MFramework 是 MSTUDIO 面向独立游戏开发者制作的轻量运行时框架
 在 Unity 或团结引擎的 Package Manager 中选择 **Add package from git URL**，输入：
 
 ```text
-https://github.com/MSTUDIOHUB/MFramework.git#v0.1.0
+https://github.com/MSTUDIOHUB/MFramework.git#v0.2.0
 ```
 
 也可以把下面一项加入项目 `Packages/manifest.json` 的现有 `dependencies` 对象：
 
 ```json
-"com.mstudio.mframework": "https://github.com/MSTUDIOHUB/MFramework.git#v0.1.0"
+"com.mstudio.mframework": "https://github.com/MSTUDIOHUB/MFramework.git#v0.2.0"
 ```
 
-仓库根目录就是 UPM 包，不需要添加 `?path=`。安装 Git 包需要本机 Git 可用。若需要修改框架源码，可将仓库克隆到宿主项目的 `Packages/com.mstudio.mframework`，作为嵌入式包使用。
+仓库根目录就是 UPM 包，不需要添加 `?path=`（固定版本使用 `#v0.2.0`，跟踪最新主分支可省略 `#v0.2.0`）。安装 Git 包需要本机 Git 可用。若需要修改框架源码，可将仓库克隆到宿主项目的 `Packages/com.mstudio.mframework`，作为嵌入式包使用。
 
 ## 引擎与依赖
 
-- 包声明的最低引擎版本：2022.3；源码以该版本的 API 范围为设计目标。
+- 包声明的最低引擎版本：2022.3；源码以该版本的 API 范围为设计目标（C# 9.0）。
 - 开发项目：团结引擎 1.10.4（Editor 2022.3.62t16）。原版 Unity 2022.3 的导入与运行结果需要单独验证。
 - 包内最低依赖声明：`com.unity.addressables` 1.22.3、`com.unity.ugui` 1.0.0。使用更新编辑器时，由宿主项目显式选择与编辑器兼容的依赖版本。
-- Unity 6 实测环境：Unity 6000.6.5f1、Addressables 2.11.2、UGUI 2.6.0、Unity Test Framework 1.8.0；150 项 EditMode 与 9 项 PlayMode 测试全部通过，115 个资产导入后的 GUID 与仓库一致。
+- 测试与资产规模：共包含 **161 项 EditMode 测试**、**9 项 PlayMode 测试**与 **125 个标准 `.meta` GUID 资产**（0.1.0 基线已在 Unity 6000.6.5f1 + Addressables 2.11.2 + UGUI 2.6.0 + UTF 1.8.0 实测通过）。
 - 运行时程序集：`MStudio.MFramework.Runtime`。
 - 无引擎基础程序集：`MStudio.MFramework.Foundation`，包含存档核心与可恢复随机源，并提供 `netstandard2.1` 独立构建工程。
 
-## 模块与使用方式
+## 模块概览
 
 | 模块 | 用途 |
 | --- | --- |
-| Core / Event / Action / StateMachine | 显式服务注册、模块生命周期、类型安全事件、动作编排与状态切换 |
-| Addressables / Pool / SceneFlow | 资源所有权、对象复用、分阶段的 Additive 内容场景切换 |
-| UI / Audio | UGUI 界面导航、BGM 与 SFX 管理 |
-| Config / Extensions / Platform | 配置及引用校验、常用扩展、可替换平台桥接 |
-| Random / Save | 可恢复的 PCG 随机流、带校验与版本迁移的完整快照存档 |
+| Core / Event / Action / StateMachine | 显式服务注册、`MGame` 门面、类型安全事件、含 `Tween` 插值的动作编排与状态切换 |
+| Addressables / Pool / SceneFlow | 资源所有权、泛型对象池复用、支持原生 `Build Settings` 与 Addressables 双后端的场景切换 |
+| UI / Audio | 一键创建三层 UGUI 导航（支持弹窗结果回调、强类型传参与按钮自动解绑）、BGM 与 SFX 管理 |
+| Config / Extensions / Platform | 配置清单及编辑器免运行一键校验、常用扩展、可替换平台桥接 |
+| Random / Save | 可恢复的 PCG 随机流（含浮点/概率/洗牌扩展）、一行创建的本地或微信小游戏/WebGL 快照存档 |
 
-业务脚本通过 `using MFramework;` 使用公开运行时 API。在常驻 Bootstrap 场景中以 `MGameEntry` 创建 `MFrameworkApp`，按需注册模块。完整接入代码见 [5 分钟快速上手](Documentation~/index.md)。
+## 新手快速上手（3 种起步方式）
 
-框架采用显式注册与明确的资源释放入口；事件、动作等常规更新路径复用缓冲以减少分配。嵌套发布、缓冲扩容及异常路径仍可能产生分配，具体约束见各模块手册。
+### 1. 零配置运行内置示例（最快，1 分钟）
+
+在 Package Manager 中选中 **MFramework**，展开右侧 **Samples** 点击导入 **QuickStart 最小闭环示例**。打开任意空白场景，新建一个空 `GameObject` 挂载 `QuickStartSampleEntry` 并点击 **Play**，即可直接体验 UI 栈与确认弹窗、Tween 动画、对象池飘字、事件总线与本地存档闭环。
+
+### 2. 使用编辑器菜单一键搭建新项目
+
+1. 点击顶部菜单 **Tools > MFramework > 创建场景入口节点 (Bootstrap Host)**（自动创建带全屏三层锚点的 `UIRoot`、`EventSystem`、`AudioHost` 与 `PoolInactiveRoot`；也可单独通过 **GameObject > UI > MFramework UI Root** 创建画布）。
+2. 在 Project 窗口右键 **Create > MFramework** 按需创建 `UI Catalog`、`Audio Catalog`、`Pool Catalog` 或 `Config Catalog`，通过拖拽完成资源登记。
+3. 挂载继承自 `MGameEntry` 的入口脚本：
+
+```csharp
+using MFramework;
+using UnityEngine;
+
+public sealed class MyGameEntry : MGameEntry
+{
+    [SerializeField] private MUIRoot uiRoot;
+    [SerializeField] private MUICatalog uiCatalog;
+    [SerializeField] private GameObject audioHost;
+
+    protected override void Configure(MFrameworkApp app)
+    {
+        MUIService ui = uiRoot.CreateService().RegisterCatalog(uiCatalog);
+
+        app.Register<IMEventBus>(new MEventBus())
+           .Register(new MActionRunner())
+           .Register(new MPool())
+           .Register(new MAudio(audioHost))
+           .Register(MSceneFlow.CreateForBuildScenes()) // 无需预配 Addressables，直接切 Build Settings 场景
+           .Register(MSave.CreateJson<PlayerSaveData>()) // 一行创建带备份恢复与校验的 JSON 存档
+           .Register(ui)
+           .Register(new MUIRouter(ui, handleEscapeKey: true));
+    }
+
+    protected override void OnInitialized(MFrameworkApp app)
+    {
+        app.Get<MUIRouter>().Push<MainMenuPage>();
+    }
+}
+```
+
+### 3. 在 UI 页面与场景脚本中直接使用服务
+
+无需手写静态单例或手动在 `OnHide` 逐个移除按钮监听：
+
+```csharp
+using MFramework;
+using UnityEngine;
+using UnityEngine.UI;
+
+public sealed class MainMenuPage : MUIPage
+{
+    [SerializeField] private Button startButton;
+    [SerializeField] private Button resetButton;
+
+    protected override void OnShow(object arguments)
+    {
+        // BindClick 会在页面隐藏时自动解除监听，防止重复打开页面导致点击叠加
+        BindClick(startButton, () => GetService<MSceneFlow>().Transition("BattleScene"));
+        BindClick(resetButton, () =>
+        {
+            Router.ShowPopup<ConfirmResetPopup>(onClosed: result =>
+            {
+                if (result.Confirmed)
+                {
+                    GetService<MAudio>().PlaySfx("sfx.confirm");
+                }
+            });
+        });
+    }
+}
+```
+
+普通场景物体（如角色、敌人、拾取物）可直接通过 `MGame.Get<MPool>()` 获取已注册服务。框架在事件、动作等常规更新路径复用缓冲以减少分配；更多进阶能力（如 `MSceneFlowPlan` 多阶段钩子、CAS 并发存档与版本迁移）详见下方中文手册。
 
 ## 文档
 

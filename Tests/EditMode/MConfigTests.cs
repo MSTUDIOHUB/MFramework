@@ -418,6 +418,21 @@ namespace MFramework.Tests.EditMode
             return config;
         }
 
+        [Test]
+        public void RegisterByRuntimeType_RegistersHeterogeneousAssetsAndValidatesReferences()
+        {
+            MConfigTestAsset text = CreateAsset<MConfigTestAsset>("title.main");
+            MConfigReferenceTestAsset panel = CreateReference("panel.main", "title.main", null);
+
+            var configs = new MConfig();
+            configs.RegisterByRuntimeType(panel);
+            configs.RegisterByRuntimeType(text);
+
+            Assert.AreSame(text, configs.Get<MConfigTestAsset>("title.main"));
+            Assert.AreSame(panel, configs.Get<MConfigReferenceTestAsset>("panel.main"));
+            Assert.IsEmpty(configs.ValidateAll());
+        }
+
         private TConfig CreateAsset<TConfig>(string id)
             where TConfig : MConfigAsset
         {

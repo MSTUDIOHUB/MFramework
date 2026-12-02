@@ -1,15 +1,20 @@
 using System;
+using UnityEngine;
 
 namespace MFramework
 {
     /// <summary>
-    /// 标识一个注册到 <see cref="MAudio"/> 的 AudioClip。
+    /// 标识一个注册到 <see cref="MAudio"/> 的 AudioClip（支持直接在 Inspector 中序列化填写，或由字符串隐式转换）。
     /// </summary>
     /// <remarks>
-    /// ID 使用区分大小写的序号字符串比较。玩法代码应把 ID 保存为稳定常量，不要传入场景对象名称。
+    /// ID 使用区分大小写的序号字符串比较。玩法代码应把 ID 保存为稳定常量或 Inspector 配置，不要传入场景对象名称。
     /// </remarks>
-    public readonly struct MAudioId : IEquatable<MAudioId>
+    [Serializable]
+    public struct MAudioId : IEquatable<MAudioId>
     {
+        [SerializeField]
+        private string value;
+
         /// <summary>
         /// 创建一个音频 ID。
         /// </summary>
@@ -24,23 +29,30 @@ namespace MFramework
                 throw new ArgumentException("音频 ID 不能为 null、空字符串或纯空白字符。", nameof(value));
             }
 
-            Value = value;
+            this.value = value;
         }
 
         /// <summary>
         /// 获取底层字符串标识。
         /// </summary>
-        public string Value { get; }
+        public string Value => value;
 
         /// <summary>
         /// 获取当前 ID 是否包含可用值。
         /// </summary>
-        public bool IsValid => !string.IsNullOrWhiteSpace(Value);
+        public bool IsValid => !string.IsNullOrWhiteSpace(value);
+
+        /// <summary>将非空稳定字符串隐式转换为 <see cref="MAudioId"/>。</summary>
+        /// <param name="value">非空且非全空白的音频标识字符串。</param>
+        public static implicit operator MAudioId(string value)
+        {
+            return new MAudioId(value);
+        }
 
         /// <inheritdoc />
         public bool Equals(MAudioId other)
         {
-            return string.Equals(Value, other.Value, StringComparison.Ordinal);
+            return string.Equals(value, other.value, StringComparison.Ordinal);
         }
 
         /// <inheritdoc />
@@ -52,13 +64,13 @@ namespace MFramework
         /// <inheritdoc />
         public override int GetHashCode()
         {
-            return StringComparer.Ordinal.GetHashCode(Value ?? string.Empty);
+            return StringComparer.Ordinal.GetHashCode(value ?? string.Empty);
         }
 
         /// <inheritdoc />
         public override string ToString()
         {
-            return Value ?? string.Empty;
+            return value ?? string.Empty;
         }
 
         /// <summary>

@@ -16,11 +16,12 @@ title: Save 可靠本地存档
 
 ## 方式一：独立游戏便捷接入（推荐新手与单机小项目）
 
-如果你不需要在业务层手动维护 `MSaveMetadata` 并发凭据，可以直接使用 `SaveOrOverwrite` 与 `RestoreBackup(slot)`：
+无需手动拼接文件目录与序列化器，也无需维护 `MSaveMetadata` 并发凭据：
+- 本地 PC / 移动端文件存档：`MSave.CreateJson<PlayerSnapshot>()`
+- 微信小游戏 / WebGL / PlayerPrefs 存档：`MSave.CreatePlatformJson<PlayerSnapshot>(platform)`
 
 ```csharp
 using System;
-using System.IO;
 using MFramework;
 using UnityEngine;
 
@@ -31,18 +32,20 @@ public sealed class PlayerSnapshot
     public MRandomState LootRandomState;
 }
 
-var storage = new MFileSaveStorage(Path.Combine(Application.persistentDataPath, "Saves"));
-var serializer = new MJsonUtilitySaveSerializer<PlayerSnapshot>();
-var saves = new MSave<PlayerSnapshot>(storage, serializer, schemaVersion: 1);
+// 一行创建本地 JSON 快照存档（默认保存在 Application.persistentDataPath/Saves 下）
+MSave<PlayerSnapshot> saves = MSave.CreateJson<PlayerSnapshot>(schemaVersion: 1);
 
-// 1. 直接保存或覆盖更新（内部自动递增修订号并保留上一份好主档为 .bak 备份）
+// 1. 判断是否存在存档（适合主菜单控制“继续游戏”按钮显隐）
+bool hasSave = saves.Exists("player_01");
+
+// 2. 直接保存或覆盖更新（内部自动递增修订号并保留上一份好主档为 .bak 备份）
 MSaveResult<PlayerSnapshot> saveResult = saves.SaveOrOverwrite("player_01", new PlayerSnapshot
 {
     Gold = 100,
     LootRandomState = MRandom.CreateStream(42UL, "loot").CaptureState()
 });
 
-// 2. 读取存档
+// 3. 读取存档
 MSaveResult<PlayerSnapshot> loaded = saves.Load("player_01");
 if (loaded.Succeeded)
 {
@@ -50,9 +53,13 @@ if (loaded.Succeeded)
 }
 else if (loaded.Status == MSaveStatus.Corrupt || loaded.Status == MSaveStatus.RecoveryRequired)
 {
-    // 3. 主档损坏或丢失时，可一行代码将备份恢复为主档
+    // 主档损坏或丢失时，一行代码将备份恢复为主档
     MSaveResult<PlayerSnapshot> restored = saves.RestoreBackup("player_01");
 }
+
+// 4. 玩家点击“新游戏”强制重置覆盖（即使旧档损坏或开发期改表也可直接重置），或彻底删除槽位：
+// saves.ResetAndSave("player_01", new PlayerSnapshot());
+// saves.Delete("player_01");
 ```
 
 ## 方式二：带 CAS 并发凭据与两步确认恢复的严谨接入

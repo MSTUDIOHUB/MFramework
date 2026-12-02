@@ -39,6 +39,12 @@ namespace MFramework
         /// <summary>路由器应打开另一个页面。</summary>
         Navigate,
 
+        /// <summary>路由器应替换当前栈顶页面。</summary>
+        ReplacePage,
+
+        /// <summary>路由器应打开一个模态弹窗。</summary>
+        OpenPopup,
+
         /// <summary>路由器应返回上一页面。</summary>
         Back,
 
@@ -69,10 +75,10 @@ namespace MFramework
         /// <summary>获取请求路由器执行的行为。</summary>
         public MUIActionResultType Type { get; }
 
-        /// <summary>获取 <see cref="MUIActionResultType.Navigate"/> 使用的目标页面类型。</summary>
+        /// <summary>获取 <see cref="MUIActionResultType.Navigate"/>、<see cref="MUIActionResultType.ReplacePage"/> 或 <see cref="MUIActionResultType.OpenPopup"/> 使用的目标视图类型。</summary>
         public Type DestinationPageType { get; }
 
-        /// <summary>获取传给目标页面的可选参数。</summary>
+        /// <summary>获取传给目标视图的可选参数。</summary>
         public object Arguments { get; }
 
         /// <summary>获取关闭弹窗时传递的结果。</summary>
@@ -100,6 +106,24 @@ namespace MFramework
             where TPage : MUIPage
         {
             return new MUIActionResult(MUIActionResultType.Navigate, typeof(TPage), arguments, null, null);
+        }
+
+        /// <summary>创建一个将当前页面替换为目标页面的结果。</summary>
+        /// <typeparam name="TPage">已注册的页面类型。</typeparam>
+        /// <param name="arguments">传给目标页面的可选参数。</param>
+        public static MUIActionResult ReplaceWith<TPage>(object arguments = null)
+            where TPage : MUIPage
+        {
+            return new MUIActionResult(MUIActionResultType.ReplacePage, typeof(TPage), arguments, null, null);
+        }
+
+        /// <summary>创建一个在当前视图上方弹出模态弹窗的结果。</summary>
+        /// <typeparam name="TPopup">已注册的弹窗类型。</typeparam>
+        /// <param name="arguments">传给弹窗的可选参数。</param>
+        public static MUIActionResult OpenPopup<TPopup>(object arguments = null)
+            where TPopup : MUIPopup
+        {
+            return new MUIActionResult(MUIActionResultType.OpenPopup, typeof(TPopup), arguments, null, null);
         }
 
         /// <summary>创建一个返回上一页面的结果。</summary>

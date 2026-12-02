@@ -14,31 +14,23 @@ title: Addressables 模块
 2. Request 暴露 `State`、`Progress`、`Error`、`Completed`，成功后提供 Lease。
 3. `MAssetScope` 可以集中持有多个请求，并按逆序释放（支持 `scope.Own(request)` 或链式 `request.AddTo(scope)`）。
 
-## 加载资产
+## 加载资产（一行回调或协程等待）
 
 ```csharp
-// 字段保存页面级 Scope：它拥有本页面发起的请求，页面销毁时统一归还。
 private MAssetScope _scope;
 
 void LoadPortrait()
 {
-    // 先创建所有权容器，再用 AddTo（或传参）把新请求登记进去；后续无需逐个记住并释放请求。
     _scope = new MAssetScope();
-    MAssetLoadRequest<Sprite> request =
-        MAddressables.LoadAssetAsync<Sprite>("ui.portrait.archer").AddTo(_scope);
 
-    request.Completed += completed =>
-    {
-        // 回调必须区分成功与失败：只有成功请求才拥有可读取的 Lease 和 Asset。
-        if (completed.State == MAddressablesRequestState.Succeeded)
-        {
-            portraitImage.sprite = completed.Lease.Asset;
-        }
-        else
-        {
-            Debug.LogError(completed.Error);
-        }
-    };
+    // 方式 A（新手推荐）：一行加载并在成功时直接接收资源，失败默认输出错误日志
+    MAddressables.LoadAssetAsync<Sprite>(
+        "ui.portrait.archer",
+        sprite => portraitImage.sprite = sprite,
+        _scope);
+
+    // 方式 B：也可以订阅 request.Completed（即使在 Editor 同步加载模式下也会立即可靠触发）
+    // 或在 Unity 协程中直接 yield return request;
 }
 
 void OnDestroy()

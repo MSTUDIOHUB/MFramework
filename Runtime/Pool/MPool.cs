@@ -64,6 +64,28 @@ namespace MFramework
             _entries.Add(key, new PoolEntry(this, key, prefab, maxInactive));
         }
 
+        /// <summary>批量注册并按需预热 <see cref="MPoolCatalog"/> 中配置的全部预制体。</summary>
+        /// <param name="catalog">在 Inspector 中配置好的对象池清单资产。</param>
+        public void RegisterCatalog(MPoolCatalog catalog)
+        {
+            ThrowIfDisposed();
+            if (catalog == null)
+            {
+                throw new ArgumentNullException(nameof(catalog));
+            }
+
+            IReadOnlyList<MPoolCatalogEntry> entries = catalog.Entries;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                MPoolCatalogEntry item = entries[i];
+                Register(item.key, item.prefab, item.maxInactive);
+                if (item.prewarmCount > 0)
+                {
+                    Prewarm(item.key, item.prewarmCount);
+                }
+            }
+        }
+
         /// <inheritdoc />
         public bool IsRegistered(MPoolKey key)
         {
@@ -150,6 +172,52 @@ namespace MFramework
             }
         }
 
+        /// <summary>在原点与默认旋转下生成并激活一个池化实例。</summary>
+        /// <param name="key">已注册预制体的 Key。</param>
+        /// <param name="parent">可选父级节点。</param>
+        /// <returns>已激活的池化 GameObject。</returns>
+        public GameObject Spawn(MPoolKey key, Transform parent = null)
+        {
+            return Spawn(key, Vector3.zero, Quaternion.identity, parent);
+        }
+
+        /// <summary>生成池化实例并直接获取其上的指定组件（省去每次手动调用 <c>GetComponent</c>）。</summary>
+        /// <typeparam name="TComponent">期望从实例根对象获取的组件类型。</typeparam>
+        /// <param name="key">已注册预制体的 Key。</param>
+        /// <param name="position">世界坐标。</param>
+        /// <param name="rotation">世界旋转。</param>
+        /// <param name="parent">可选父级节点。</param>
+        /// <returns>目标组件实例。</returns>
+        /// <exception cref="InvalidOperationException">实例上不存在请求的组件类型（此时实例会自动回收到池中）。</exception>
+        public TComponent Spawn<TComponent>(
+            MPoolKey key,
+            Vector3 position,
+            Quaternion rotation,
+            Transform parent = null)
+            where TComponent : Component
+        {
+            GameObject instance = Spawn(key, position, rotation, parent);
+            if (instance.TryGetComponent(out TComponent component))
+            {
+                return component;
+            }
+
+            Despawn(instance);
+            throw new InvalidOperationException(
+                $"对象池 '{key}' 生成的实例 '{instance.name}' 上未挂载 {typeof(TComponent).FullName} 组件。");
+        }
+
+        /// <summary>在原点生成池化实例并直接获取其上的指定组件。</summary>
+        /// <typeparam name="TComponent">期望从实例根对象获取的组件类型。</typeparam>
+        /// <param name="key">已注册预制体的 Key。</param>
+        /// <param name="parent">可选父级节点。</param>
+        /// <returns>目标组件实例。</returns>
+        public TComponent Spawn<TComponent>(MPoolKey key, Transform parent = null)
+            where TComponent : Component
+        {
+            return Spawn<TComponent>(key, Vector3.zero, Quaternion.identity, parent);
+        }
+
         /// <inheritdoc />
         public void Despawn(GameObject instance)
         {
@@ -180,6 +248,38 @@ namespace MFramework
             {
                 record.Entry.Pool.Release(instance);
             }
+        }
+
+        /// <summary>
+        /// 安全尝试回收实例：若对象为空、已销毁、不属于本池或已处于回收状态则返回 <see langword="false"/>，不抛出归属异常。
+        /// </summary>
+        /// <param name="instance">要尝试回收的实例。</param>
+        /// <returns>本次成功执行回收时返回 <see langword="true"/>。</returns>
+        public bool TryDespawn(GameObject instance)
+        {
+            if (_isDisposed || instance == null)
+            {
+                return false;
+            }
+
+            PoolInstanceId instanceId = GetInstanceId(instance);
+            if (!_instances.TryGetValue(instanceId, out InstanceRecord record)
+                || record.Instance != instance
+                || !record.IsActive)
+            {
+                return false;
+            }
+
+            try
+            {
+                NotifyDespawned(record);
+            }
+            finally
+            {
+                record.Entry.Pool.Release(instance);
+            }
+
+            return true;
         }
 
         /// <inheritdoc />

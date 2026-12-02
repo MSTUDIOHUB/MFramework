@@ -14,30 +14,26 @@ title: SceneFlow 模块
 
 `MSceneFlow` 用显式阶段、串行命令和唯一场景所有权回答这些问题。它不内置 Fade、出生点、Cinemachine 或 GameMode；这些项目逻辑通过阶段命令组合进来。
 
-## 运行前提
+## 两种场景后端：零配置原生场景 vs Addressables 场景
 
-`MGameEntry` 必须位于永久保留的 Bootstrap 场景中。`MSceneFlow` 只管理一个以 Addressables Additive 方式加载的内容场景：
+`MGameEntry` 位于永久保留的 Bootstrap 场景中，`MSceneFlow` 独占管理一个 Additive 内容场景：
 
 ```text
 Bootstrap（常驻，持有 MGameEntry）
 └── Current Content Scene（由 MSceneFlow 独占 Lease）
 ```
 
-默认后端固定使用：
+- **新手推荐（无需配置 Addressables）**：把 Bootstrap 与各关卡场景拖入 `File > Build Settings`，注册时使用 `MSceneFlow.CreateForBuildScenes()`，即可直接按场景名或索引切换。
+- **进阶资源分包**：注册 `new MSceneFlow()`，默认使用 `MAddressablesSceneFlowBackend` 加载 Addressables 场景地址或 `AssetReference`。
 
-- `LoadSceneMode.Additive`；
-- `activateOnLoad: false`；
-- 显式激活；
-- 激活完成后按计划决定是否调用 `SceneManager.SetActiveScene`。
-
-因此 `Single` 模式不会绕开阶段 Hook，也不会意外销毁框架入口。
+两种后端均固定使用 `LoadSceneMode.Additive`、延迟激活与显式设置 `Active Scene`，不会意外销毁框架入口。
 
 ## 快捷切场景 vs 阶段计划切场景
 
-如果小型独立游戏只需要按默认规则切换到目标场景（无需挂载额外阶段命令），可以直接调用一行快捷重载：
+如果小型独立游戏只需要按默认规则切换到目标场景（无需挂载额外阶段命令），可以直接调用一行快捷重载（返回值也支持在协程中 `yield return request;`）：
 
 ```csharp
-MSceneFlowRequest request = sceneFlow.Transition("scene.battle");
+MSceneFlowRequest request = sceneFlow.Transition("BattleScene");
 ```
 
 需要挂载淡入淡出、输入锁或出生点定位命令时，使用 `MSceneFlowPlan`：

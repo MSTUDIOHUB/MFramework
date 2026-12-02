@@ -60,6 +60,35 @@ namespace MFramework.Tests.EditMode
                 false));
         }
 
+        [Test]
+        public void SynchronousCompletedHandleStillInvokesCompletedSubscribers()
+        {
+            var textAsset = new TextAsset("hello");
+            using var scope = new MAssetScope();
+            try
+            {
+                var handle = UnityEngine.AddressableAssets.Addressables.ResourceManager
+                    .CreateCompletedOperation(textAsset, null);
+                var request = new MAssetLoadRequest<TextAsset>("sync.key", handle, scope);
+
+                int invoked = 0;
+                TextAsset delivered = null;
+                request.Completed += completed =>
+                {
+                    invoked++;
+                    delivered = completed.Asset;
+                };
+
+                Assert.AreEqual(MAddressablesRequestState.Succeeded, request.State);
+                Assert.AreEqual(1, invoked);
+                Assert.AreSame(textAsset, delivered);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(textAsset);
+            }
+        }
+
         private sealed class TestDisposable : IDisposable
         {
             private readonly int _id;

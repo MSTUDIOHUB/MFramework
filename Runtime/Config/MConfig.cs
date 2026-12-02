@@ -30,25 +30,48 @@ namespace MFramework
         public void Register<TConfig>(TConfig config)
             where TConfig : MConfigAsset
         {
+            RegisterCore(typeof(TConfig), config);
+        }
+
+        /// <summary>
+        /// 按照配置资产实例的具体运行时类型注册该配置项（适合异构配置清单或编辑器批量校验）。
+        /// </summary>
+        /// <param name="config">非空的配置资产实例。</param>
+        /// <exception cref="ArgumentNullException"><paramref name="config"/> 为 null。</exception>
+        /// <exception cref="MConfigRegistrationException">配置标识为空或同类型下重复。</exception>
+        public void RegisterByRuntimeType(MConfigAsset config)
+        {
             if (config == null)
             {
                 throw new ArgumentNullException(nameof(config));
             }
 
-            if (string.IsNullOrWhiteSpace(config.Id))
+            RegisterCore(config.GetType(), config);
+        }
+
+        /// <summary>
+        /// 批量注册一个 <see cref="MConfigCatalog"/> 清单中的全部配置资产（按各资产的具体类型分别归档）。
+        /// </summary>
+        /// <param name="catalog">在 Inspector 中配置好的配置清单资产。</param>
+        public void RegisterCatalog(MConfigCatalog catalog)
+        {
+            if (catalog == null)
             {
-                throw new MConfigRegistrationException(
-                    $"配置类型 {typeof(TConfig).FullName} 的 Id 为空，无法注册。");
+                throw new ArgumentNullException(nameof(catalog));
             }
 
-            Dictionary<string, MConfigAsset> typedEntries = GetOrCreateEntries(typeof(TConfig));
-            if (typedEntries.ContainsKey(config.Id))
+            IReadOnlyList<MConfigAsset> items = catalog.Configs;
+            for (int i = 0; i < items.Count; i++)
             {
-                throw new MConfigRegistrationException(
-                    $"配置类型 {typeof(TConfig).FullName} 中存在重复的配置 Id '{config.Id}'。");
-            }
+                MConfigAsset item = items[i];
+                if (item == null)
+                {
+                    throw new MConfigRegistrationException(
+                        $"MConfigCatalog '{catalog.name}' 的第 {i} 项配置资产引用为空。");
+                }
 
-            typedEntries.Add(config.Id, config);
+                RegisterByRuntimeType(item);
+            }
         }
 
         /// <summary>
@@ -201,6 +224,29 @@ namespace MFramework
 
             config = null;
             return false;
+        }
+
+        private void RegisterCore(Type configType, MConfigAsset config)
+        {
+            if (config == null)
+            {
+                throw new ArgumentNullException(nameof(config));
+            }
+
+            if (string.IsNullOrWhiteSpace(config.Id))
+            {
+                throw new MConfigRegistrationException(
+                    $"配置类型 {configType.FullName} 的 Id 为空，无法注册。");
+            }
+
+            Dictionary<string, MConfigAsset> typedEntries = GetOrCreateEntries(configType);
+            if (typedEntries.ContainsKey(config.Id))
+            {
+                throw new MConfigRegistrationException(
+                    $"配置类型 {configType.FullName} 中存在重复的配置 Id '{config.Id}'。");
+            }
+
+            typedEntries.Add(config.Id, config);
         }
 
         private Dictionary<string, MConfigAsset> GetOrCreateEntries(Type configType)

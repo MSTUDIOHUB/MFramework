@@ -120,9 +120,11 @@ namespace MFramework.Tests.EditMode
             private readonly IMSaveStorage _inner;
             public RejectWrites(IMSaveStorage inner) { _inner = inner; }
             public object GetSynchronizationRoot(string slot) => _inner.GetSynchronizationRoot(slot);
+            public bool Exists(string slot, MSaveSource source) => _inner.Exists(slot, source);
             public byte[] Read(string slot, MSaveSource source) => _inner.Read(slot, source);
             public void Commit(string slot, byte[] snapshot, bool replaceExisting, bool preservePrevious)
                 => throw new MSaveStorageException(MSaveStatus.IoFailure, "测试注入：发布前写入失败。");
+            public bool Delete(string slot) => _inner.Delete(slot);
         }
     }
 }

@@ -4,7 +4,9 @@
   "references": [
     "MStudio.MFramework.Foundation",
     "MStudio.MFramework.Runtime",
-    "Unity.Addressables"
+    "Unity.Addressables",
+    "Unity.ResourceManager",
+    "Unity.ugui"
   ],
   "includePlatforms": [
     "Editor"

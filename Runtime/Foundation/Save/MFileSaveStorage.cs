@@ -44,6 +44,32 @@ namespace MFramework
         }
 
         /// <inheritdoc />
+        public bool Exists(string slot, MSaveSource source)
+        {
+            MSaveSlot.Validate(slot);
+            if (source != MSaveSource.Main && source != MSaveSource.Backup)
+            {
+                throw new ArgumentOutOfRangeException(nameof(source));
+            }
+
+            string path = GetPath(slot, source);
+            try
+            {
+                if (File.Exists(path))
+                {
+                    return true;
+                }
+
+                EnsureDirectoryPathIsNotBlockedByFile(path);
+                return false;
+            }
+            catch (Exception exception)
+            {
+                throw new MSaveStorageException(MSaveStatus.IoFailure, "检查存档文件状态失败。", exception);
+            }
+        }
+
+        /// <inheritdoc />
         public byte[] Read(string slot, MSaveSource source)
         {
             MSaveSlot.Validate(slot);
@@ -148,6 +174,39 @@ namespace MFramework
                 catch (UnauthorizedAccessException)
                 {
                 }
+            }
+        }
+
+        /// <inheritdoc />
+        public bool Delete(string slot)
+        {
+            MSaveSlot.Validate(slot);
+            string mainPath = GetPath(slot, MSaveSource.Main);
+            string backupPath = GetPath(slot, MSaveSource.Backup);
+            try
+            {
+                bool deleted = false;
+                if (File.Exists(mainPath))
+                {
+                    File.Delete(mainPath);
+                    deleted = true;
+                }
+                else
+                {
+                    EnsureDirectoryPathIsNotBlockedByFile(mainPath);
+                }
+
+                if (File.Exists(backupPath))
+                {
+                    File.Delete(backupPath);
+                    deleted = true;
+                }
+
+                return deleted;
+            }
+            catch (Exception exception)
+            {
+                throw new MSaveStorageException(MSaveStatus.IoFailure, "删除存档槽位文件失败。", exception);
             }
         }
 

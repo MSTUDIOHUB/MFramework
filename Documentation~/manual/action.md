@@ -14,33 +14,34 @@ title: Action 模块
 
 - `Callback`：立即调用一次；
 - `Delay`：等待指定秒数；
+- `Tween`：在指定时长内插值输出 `[0, 1]` 进度或 `from -> to` 数值（适合 UI 淡入淡出、缩放弹跳、血条过渡）；
 - `WaitUntil`：等待条件成立；
 - `Sequence`：依次执行子节点；
 - `Parallel`：同时执行并等待所有子节点；
 - `Repeat`：通过工厂重复创建新节点；
 - `Custom`：由调用方提供开始、Tick 和取消逻辑。
 
-`MActionRunner` 负责驱动根节点，`MActionHandle` 用于查看状态或取消。
+`MActionRunner` 负责驱动根节点，`MActionHandle` 用于查看状态、取消，或在 Unity 协程中直接 `yield return handle;` 等待完成。
 
 ## 最小示例
 
 ```csharp
-// 先取得已注册的 Runner；Sequence 中的 lambda 到对应节点运行时才真正调用。
 MActionRunner runner = app.Get<MActionRunner>();
 
 MActionHandle handle = runner.Run(
     MAction.Sequence(
         MAction.Callback(() => ShowWaveTitle()),
-        MAction.Delay(1.5f),
+        MAction.Tween(0f, 1f, 0.25f, alpha => titleGroup.alpha = alpha),
+        MAction.Delay(1.2f),
+        MAction.Tween(1f, 0f, 0.25f, alpha => titleGroup.alpha = alpha),
         MAction.Callback(() => StartWave())),
     owner: this,
     timeMode: MTimeMode.Unscaled);
 ```
 
-把句柄加入页面或对象的 `MDisposableBag`，销毁时即可取消：
+把句柄加入页面或对象的 `MDisposableBag`，销毁或隐藏时即可自动取消：
 
 ```csharp
-// 把句柄交给 _lifetime 持有；Bag 释放时会取消尚未完成的动作。
 handle.AddTo(_lifetime);
 ```
 

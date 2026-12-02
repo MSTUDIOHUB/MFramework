@@ -12,26 +12,26 @@ title: Pool 模块
 `UnityEngine.Pool.ObjectPool<GameObject>` 完成。MFramework 没有重写这只轮子，只增加多预制体 Key、
 实例归属校验、Hierarchy 整理与 `IMPooledGameObject` 生命周期。
 
-## 最小示例
+## 最小示例（支持字符串直接调用或 `MPoolCatalog` 面板配置）
+
+可在 Project 窗口通过 **Create > MFramework > Pool Catalog** 集中配置预制体与预热数量（`pool.RegisterCatalog(catalog)`），或在代码中直接按字符串 / `MPoolKey` 注册：
 
 ```csharp
-private static readonly MPoolKey EnemyKey = new MPoolKey("enemy.goblin");
-
-// 使用稳定 Key 完成注册后才能预热和 Spawn；取出的实例仍归这个 pool 管理。
 MPool pool = new MPool(inactiveRoot);
-pool.Register(EnemyKey, enemyPrefab, maxInactive: 24);
-pool.Prewarm(EnemyKey, 8);
+pool.Register("enemy.goblin", enemyPrefab, maxInactive: 24);
+pool.Prewarm("enemy.goblin", 8);
 
-GameObject enemy = pool.Spawn(
-    EnemyKey,
+// 可直接用泛型 Spawn<T> 一步拿到组件，省去每次 GetComponent
+GoblinEnemy goblin = pool.Spawn<GoblinEnemy>(
+    "enemy.goblin",
     spawnPoint.position,
     Quaternion.identity);
 
-// 使用结束后归还给创建它的同一个池，让实例进入下一次复用。
-pool.Despawn(enemy);
+// 使用结束后归还对象池；不确定是否已回收时可用 TryDespawn 安全归还
+pool.TryDespawn(goblin.gameObject);
 ```
 
-需要在重生时重置状态的组件实现 `IMPooledGameObject`。`OnSpawned` 在激活并设置位置后调用，`OnDespawned` 在停用或销毁前调用。
+需要在重生时重置状态的组件实现 `IMPooledGameObject`，且 `MPoolKey` 已标记 `[Serializable]`，可直接作为公开/序列化字段暴露在 Unity Inspector 中填写。`OnSpawned` 在激活并设置位置后调用，`OnDespawned` 在停用或销毁前调用。
 
 ## 所有权规则
 

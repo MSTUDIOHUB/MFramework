@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using UnityObject = UnityEngine.Object;
 
 namespace MFramework
@@ -119,6 +121,7 @@ namespace MFramework
                 snapshot = new List<RunningAction>(_runningActions);
             }
 
+            List<Exception> exceptions = null;
             try
             {
                 for (int i = 0; i < snapshot.Count; i++)
@@ -143,6 +146,15 @@ namespace MFramework
                     {
                         runningAction.Node.Tick(deltaTime);
                     }
+                    catch (Exception exception)
+                    {
+                        if (exceptions == null)
+                        {
+                            exceptions = new List<Exception>();
+                        }
+
+                        exceptions.Add(exception);
+                    }
                     finally
                     {
                         if (IsTerminal(runningAction.Node.Status))
@@ -159,6 +171,16 @@ namespace MFramework
                     _tickBuffer.Clear();
                     _isTicking = false;
                 }
+            }
+
+            if (exceptions != null)
+            {
+                if (exceptions.Count == 1)
+                {
+                    ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
+                }
+
+                throw new AggregateException("一个或多个 MAction 在帧更新期间执行失败。", exceptions);
             }
         }
 
@@ -274,9 +296,9 @@ namespace MFramework
     }
 
     /// <summary>
-    /// 观察由 <see cref="MActionRunner"/> 启动的一个根动作，并可按需取消它。
+    /// 观察由 <see cref="MActionRunner"/> 启动的一个根动作，并可按需取消它（支持在 Unity 协程中直接 <c>yield return handle</c> 等待结束）。
     /// </summary>
-    public sealed class MActionHandle : IDisposable
+    public sealed class MActionHandle : IDisposable, IEnumerator
     {
         private readonly MActionRunner _runner;
         private readonly MActionRunner.RunningAction _runningAction;
@@ -297,6 +319,14 @@ namespace MFramework
 
         /// <summary>获取导致 Failed 状态的异常；如果动作未失败，则返回 null。</summary>
         public Exception Failure => _runningAction.Node.Failure;
+
+        object IEnumerator.Current => null;
+
+        bool IEnumerator.MoveNext() => !IsDone;
+
+        void IEnumerator.Reset()
+        {
+        }
 
         /// <summary>取消该动作。重复调用不会产生额外影响。</summary>
         public void Cancel()
