@@ -156,6 +156,20 @@ namespace MFramework.Tests.EditMode
 
             Assert.Throws<ArgumentOutOfRangeException>(() => _pool.Prewarm(TestKey, 3));
         }
+
+        [Test]
+        public void ImplicitStringKey_TypedSpawn_AndTryDespawnWorkTogether()
+        {
+            _pool.Register("enemy.slime", _prefab, 2);
+
+            MPoolProbe probe = _pool.Spawn<MPoolProbe>("enemy.slime");
+            Assert.That(probe, Is.Not.Null);
+            Assert.That(probe.SpawnCount, Is.EqualTo(1));
+
+            Assert.That(_pool.TryDespawn(probe.gameObject), Is.True);
+            Assert.That(_pool.TryDespawn(probe.gameObject), Is.False);
+            Assert.That(_pool.TryDespawn(null), Is.False);
+        }
     }
 
     internal sealed class MPoolProbe : MonoBehaviour, IMPooledGameObject

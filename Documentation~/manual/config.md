@@ -32,10 +32,10 @@ public sealed class MercenaryConfig : MConfigAsset
 }
 ```
 
-基类中的 ID 在 Inspector 中填写。加载资产后显式注册：
+基类中的 ID 在 Inspector 中填写。可在编辑器菜单 **Tools > MFramework > 校验项目中所有 MConfig 配置资产** 一键检查配表错误（无需进入 Play Mode），也可通过 `MConfigCatalog` 批量挂载并注册：
 
 ```csharp
-// 先注册已经加载的资产；同一注册类型下的 ID 必须唯一。
+// 既可按具体集合注册，也可通过 configs.RegisterCatalog(configCatalog) 混合注册多类配置
 MConfig configs = new MConfig();
 configs.RegisterRange(mercenaryConfigs);
 

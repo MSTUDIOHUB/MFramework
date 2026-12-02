@@ -2,7 +2,9 @@
   "name": "MStudio.MFramework.Editor",
   "rootNamespace": "MFramework.Editor",
   "references": [
-    "MStudio.MFramework.Runtime"
+    "MStudio.MFramework.Foundation",
+    "MStudio.MFramework.Runtime",
+    "Unity.ugui"
   ],
   "includePlatforms": [
     "Editor"

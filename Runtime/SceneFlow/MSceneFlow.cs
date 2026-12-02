@@ -30,6 +30,15 @@ namespace MFramework
             _backend = backend ?? throw new ArgumentNullException(nameof(backend));
         }
 
+        /// <summary>
+        /// 创建基于 Unity 原生 <see cref="UnityEngine.SceneManagement.SceneManager"/>（Build Settings 场景列表）的场景流实例，无需配置 Addressables。
+        /// </summary>
+        /// <returns>使用 <see cref="MUnitySceneFlowBackend"/> 的新场景流服务。</returns>
+        public static MSceneFlow CreateForBuildScenes()
+        {
+            return new MSceneFlow(new MUnitySceneFlowBackend());
+        }
+
         /// <summary>获取当前是否有场景切换正在执行。</summary>
         public bool IsBusy => _activeExecution != null;
 

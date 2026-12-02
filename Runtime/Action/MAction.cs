@@ -63,6 +63,35 @@ namespace MFramework
             return new RepeatAction(repeatCount, actionFactory);
         }
 
+        /// <summary>创建一个在指定时长内从 0 到 1 线性推进归一化进度的插值动作（适合界面淡入淡出、缩放或数值过渡）。</summary>
+        /// <param name="duration">过渡时长，单位为秒，不能为负数；为 0 时启动即输出 1 并完成。</param>
+        /// <param name="onProgress">每次更新时接收 [0, 1] 归一化进度的回调，动作完成时保证最终回调 1。</param>
+        /// <returns>新的单次使用插值动作节点。</returns>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="duration"/> 为负数或非有限数值。</exception>
+        /// <exception cref="ArgumentNullException"><paramref name="onProgress"/> 为 null。</exception>
+        public static IMActionNode Tween(float duration, Action<float> onProgress)
+        {
+            return new TweenAction(duration, onProgress);
+        }
+
+        /// <summary>创建一个在指定时长内从起始值线性插值到目标值的动作。</summary>
+        /// <param name="from">起始数值。</param>
+        /// <param name="to">目标数值。</param>
+        /// <param name="duration">过渡时长，单位为秒，不能为负数。</param>
+        /// <param name="onValue">每次更新时接收当前插值的回调，动作完成时保证最终回调 <paramref name="to"/>。</param>
+        /// <returns>新的单次使用插值动作节点。</returns>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="duration"/> 为负数或非有限数值。</exception>
+        /// <exception cref="ArgumentNullException"><paramref name="onValue"/> 为 null。</exception>
+        public static IMActionNode Tween(float from, float to, float duration, Action<float> onValue)
+        {
+            if (onValue == null)
+            {
+                throw new ArgumentNullException(nameof(onValue));
+            }
+
+            return new TweenAction(duration, t => onValue(t >= 1f ? to : from + (to - from) * t));
+        }
+
         /// <summary>创建一个由调用方提供的生命周期回调驱动的动作。</summary>
         /// <param name="onTick">每次 Tick 时调用；动作需要结束时返回 Completed。</param>
         /// <param name="onStart">可选回调，节点启动时执行一次。</param>
@@ -453,6 +482,54 @@ namespace MFramework
             _onTick = null;
             _onStart = null;
             _onCancel = null;
+        }
+    }
+
+    internal sealed class TweenAction : MActionNode
+    {
+        private readonly float _duration;
+        private Action<float> _onProgress;
+        private float _elapsed;
+
+        public TweenAction(float duration, Action<float> onProgress)
+        {
+            if (float.IsNaN(duration) || float.IsInfinity(duration) || duration < 0f)
+            {
+                throw new ArgumentOutOfRangeException(nameof(duration), "插值动作时长必须为非负有限数值。");
+            }
+
+            _duration = duration;
+            _onProgress = onProgress ?? throw new ArgumentNullException(nameof(onProgress));
+        }
+
+        protected override void OnStart()
+        {
+            if (_duration == 0f)
+            {
+                _onProgress(1f);
+                Complete();
+                return;
+            }
+
+            _onProgress(0f);
+        }
+
+        protected override void OnTick(float deltaTime)
+        {
+            _elapsed += deltaTime;
+            if (_elapsed >= _duration)
+            {
+                _onProgress(1f);
+                Complete();
+                return;
+            }
+
+            _onProgress(_elapsed / _duration);
+        }
+
+        protected override void OnTerminated()
+        {
+            _onProgress = null;
         }
     }
 }

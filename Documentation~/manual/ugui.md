@@ -10,14 +10,18 @@ title: UGUI 模块
 
 ## 当前结构
 
-- `MUIRoot`：在场景中引用 Page、Popup、Overlay 三个 `RectTransform` 层。
-- `MUIService`：显式注册视图 Prefab（可通过 `IsRegistered<TView>()` 查询），并按具体类型缓存一个实例。
-- `MUIRouter`：管理页面栈、弹窗栈、覆盖层和统一返回。
-- `MUIView`：页面、弹窗、覆盖层的共同生命周期基类。
-- `MUIPage`、`MUIPopup`、`MUIOverlay`：决定实例所在层级和导航语义。
-- `MUIActionButton`：把 UGUI `Button` 点击转换为 Back、Cancel、Confirm、Previous 或 Next。
+- `MUIRoot`：在场景中引用 Page、Popup、Overlay 三个 `RectTransform` 层（可通过菜单 **GameObject > UI > MFramework UI Root** 一键生成带全屏锚点的标准结构）。
+- `MUICatalog`：在 Inspector 中集中拖拽界面预制体的 `ScriptableObject` 清单，免去在入口脚本手写大量字段。
+- `MUIService`：显式或按 `MUICatalog` 注册视图 Prefab，按具体类型缓存实例，并自动为视图注入 `App` 与 `Router`。
+- `MUIRouter`：管理页面栈、弹窗栈、覆盖层、弹窗关闭结果回调和统一返回（可选自动监听 `Escape` 键）。
+- `MUIView`：共同生命周期基类，内置 `Router`、`GetService<T>()`、`BindClick`、`ShowLifetime`（隐藏时自动清理）与 `ViewLifetime`（销毁时自动清理）。
+- `MUIPage` / `MUIPage<TArgs>`、`MUIPopup` / `MUIPopup<TArgs>`、`MUIOverlay`：决定所在层级与可选强类型参数。
+- `MUIActionButton`：适用于通用确认/取消/返回栏，把 `Button` 点击转换为 `Confirm`、`Cancel`、`Back`、`Previous` 或 `Next`。
 
-## 初始化
+## 初始化（推荐搭配 `MUICatalog`）
+
+1. 在 Hierarchy 右键选择 **UI > MFramework UI Root** 创建标准画布。
+2. 在 Project 窗口右键选择 **Create > MFramework > UI Catalog**，将做好的页面与弹窗预制体拖入列表。
 
 ```csharp
 using MFramework;
@@ -26,55 +30,83 @@ using UnityEngine;
 public sealed class GameEntry : MGameEntry
 {
     [SerializeField] private MUIRoot uiRoot;
-    [SerializeField] private MainMenuPage mainMenuPrefab;
-    [SerializeField] private HowToPlayPage howToPlayPrefab;
-    [SerializeField] private SettingsPopup settingsPrefab;
+    [SerializeField] private MUICatalog uiCatalog;
 
     protected override void Configure(MFrameworkApp app)
     {
-        // 先由 Root 创建 Service 并注册全部 Prefab，再用同一个 Service 构造 Router。
-        MUIService ui = uiRoot.CreateService()
-            .Register(mainMenuPrefab)
-            .Register(howToPlayPrefab)
-            .Register(settingsPrefab);
+        MUIService ui = uiRoot.CreateService().RegisterCatalog(uiCatalog);
+        app.Register(ui)
+           .Register(new MUIRouter(ui, handleEscapeKey: true));
+    }
 
-        MUIRouter router = new MUIRouter(ui);
-        // 按 Service、Router 的顺序注册，App 初始化时会保持这个依赖顺序。
-        app.Register(ui);
-        app.Register(router);
+    protected override void OnInitialized(MFrameworkApp app)
+    {
+        app.Get<MUIRouter>().Push<MainMenuPage>();
     }
 }
 ```
 
-可以先创建 Router 再显示视图；Router 既会监听后续的 `ViewCreated`，也会补绑 Service 已经缓存的视图。启动代码仍建议按“创建 Service、创建 Router、显示首页”的顺序书写，阅读最直观。
+## 编写页面与自动解绑（推荐日常写法）
 
-## 页面操作
-
-```csharp
-// 先取得已注册的 Router；下面的调用会依次修改同一份页面历史栈。
-MUIRouter router = app.Get<MUIRouter>();
-
-router.Push<MainMenuPage>();
-router.Push<HowToPlayPage>(new { Step = 1 });
-router.Back();
-router.Replace<BattlePage>();
-router.PopToRoot();
-```
-
-Push 已在历史中的缓存页面时，会关闭它上方的页面并回到该位置。Replace 只替换当前页；如果目标类型已在更早历史中，会移除旧位置再把同一缓存实例放到栈顶。
-
-## 弹窗与覆盖层
+普通业务按钮（如“开始游戏”、“打开商店”、“打开设置”）直接在 `OnShow` 中用 `BindClick` 绑定即可，页面隐藏时会自动移除监听并清理 `ShowLifetime` 内的事件订阅：
 
 ```csharp
-// Popup 使用独立栈；Overlay 只改变覆盖层显示，不会修改页面历史。
-router.ShowPopup<SettingsPopup>();
-router.CloseTopPopup(MUIPopupResult.Confirm());
+public sealed class MainMenuPage : MUIPage
+{
+    [SerializeField] private Button startButton;
+    [SerializeField] private Button settingsButton;
 
-router.ShowOverlay<LoadingOverlay>();
-router.HideOverlay<LoadingOverlay>();
+    protected override void OnShow(object arguments)
+    {
+        BindClick(startButton, () => GetService<MSceneFlow>().Transition("BattleScene"));
+        BindClick(settingsButton, OpenSettings);
+
+        GetService<IMEventBus>()
+            .Subscribe<GoldChanged>(OnGoldChanged)
+            .AddTo(ShowLifetime);
+    }
+
+    private void OpenSettings()
+    {
+        // 一行打开弹窗，并在弹窗关闭时直接拿到确认/取消结果
+        Router.ShowPopup<SettingsPopup>(onClosed: result =>
+        {
+            if (result.Confirmed)
+            {
+                GetService<MAudio>().PlaySfx("sfx.confirm");
+            }
+        });
+    }
+}
 ```
 
-弹窗拥有独立栈；覆盖层不修改页面或弹窗历史。`MUIPopup.OnClosed` 可以接收确认状态和可选业务值。
+需要传参的页面或弹窗可直接继承泛型基类 `MUIPage<TArgs>` / `MUIPopup<TArgs>`，省去手动转换 `object`：
+
+```csharp
+public sealed class StageSelectPage : MUIPage<int>
+{
+    protected override void OnShow(int chapterIndex)
+    {
+        // 直接使用强类型 chapterIndex
+    }
+}
+```
+
+## 页面栈、弹窗与覆盖层操作
+
+```csharp
+Router.Push<MainMenuPage>();
+Router.Push<StageSelectPage>(2);
+Router.Back();
+Router.Replace<BattlePage>();
+Router.PopToRoot();
+
+Router.ShowPopup<SettingsPopup>(onClosed: result => { /* result.Confirmed */ });
+Router.CloseTopPopup(MUIPopupResult.Confirm());
+
+Router.ShowOverlay<LoadingOverlay>();
+Router.HideOverlay<LoadingOverlay>();
+```
 
 ## 统一语义操作
 

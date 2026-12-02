@@ -11,15 +11,16 @@ Unity 项目很容易出现多个 `MonoBehaviour` 单例各自在 `Awake` 中初
 ## 当前职责
 
 - `MFrameworkApp`：按注册类型保存服务（提供 `Register`、`Has`、`Get`、`TryGet`）；按注册顺序初始化和 Tick，按相反顺序关闭模块。
-- `MGameEntry`：把 Unity 的 `Awake/Update/FixedUpdate/LateUpdate/OnDestroy` 转换成框架生命周期。
+- `MGameEntry`：带有 `[DefaultExecutionOrder(-1000)]` 的场景唯一入口，把 Unity 的 `Awake/Update/FixedUpdate/LateUpdate/OnDestroy` 转换成框架生命周期，并提供 `OnInitialized(app)` 启动钩子与可选的 `DontDestroyOnLoad` 开关。
+- `MGame`：面向普通场景 `MonoBehaviour`（如敌人、机关、拾取物）的受控静态查询门面（`MGame.Get<T>()`、`MGame.TryGet<T>(out _)`），未挂载入口时会给出明确的中文提示。
 - `IMFrameworkModule`：声明 `Initialize` 与 `Shutdown`。
-- `IMFrameworkTickable`、`IMFrameworkFixedTickable`、`IMFrameworkLateTickable`：声明三种更新时机。
+- `IMFrameworkTickable`、`IMFrameworkFixedTickable`、`IMFrameworkLateTickable`：声明三种更新时机（单个服务抛异常不会阻断同帧后续服务更新）。
 - `MFrameTime`：同时传递缩放和未缩放帧时间。
 - `MDisposableBag`：按后进先出的顺序集中释放 `IDisposable`。
 
-Core 不扫描程序集、不自动寻找场景组件，也不会用反射创建服务。注册关系必须在入口中读得出来。
+Core 不扫描程序集、不自动寻找场景组件，也不会用反射创建服务。可通过菜单 **Tools > MFramework > 创建场景入口节点 (Bootstrap Host)** 一键生成标准入口层级。
 
-## 最小入口
+## 最小入口与业务访问
 
 ```csharp
 using MFramework;
@@ -28,15 +29,23 @@ public sealed class GameEntry : MGameEntry
 {
     protected override void Configure(MFrameworkApp app)
     {
-        // 按接口注册后，后续必须用 IMEventBus 作为 Get 的键；注册顺序也决定模块初始化顺序。
-        app.Register<IMEventBus>(new MEventBus());
-        app.Register(new MActionRunner());
-        app.Register(new MConfig());
+        // 按接口注册后，后续使用 IMEventBus 作为 Get 的键；注册顺序也决定模块初始化顺序。
+        app.Register<IMEventBus>(new MEventBus())
+           .Register(new MActionRunner())
+           .Register(new MConfig());
+    }
+
+    protected override void OnInitialized(MFrameworkApp app)
+    {
+        // 所有模块完成 Initialize 后触发一次，适合在此打开首页或加载首个场景。
     }
 }
 ```
 
-`Register<TService>` 中的泛型类型就是之后 `Get<TService>`、`TryGet<TService>` 和 `Has<TService>` 使用的键。若按接口注册 `IMEventBus`，就应按同一个接口查询。
+业务侧获取服务的推荐优先级：
+1. **纯 C# 类 / 状态机**：通过构造函数直接传入所需接口（最易测试）；
+2. **UGUI 页面与弹窗（`MUIView` 子类）**：直接调用基类内置的 `GetService<T>()` 与 `Router`；
+3. **场景中的普通 `MonoBehaviour`**：调用 `MGame.Get<IMEventBus>()`。
 
 ## 生命周期规则
 

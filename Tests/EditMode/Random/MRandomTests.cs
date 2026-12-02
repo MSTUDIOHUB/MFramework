@@ -183,6 +183,41 @@ namespace MFramework.Tests.EditMode
             Assert.AreEqual(ulong.MaxValue, new MRandom(42UL, (ulong)long.MaxValue).CaptureState().Increment);
         }
 
+        [Test]
+        public void Extensions_FloatChancePickAndShuffleAreDeterministicAndBounded()
+        {
+            MRandom first = MRandom.CreateStream(99UL, "ext");
+            MRandom second = MRandom.CreateStream(99UL, "ext");
+
+            for (int i = 0; i < 64; i++)
+            {
+                float u = first.NextFloat();
+                Assert.That(u, Is.GreaterThanOrEqualTo(0f));
+                Assert.That(u, Is.LessThan(1f));
+                Assert.AreEqual(u, second.NextFloat());
+
+                float ranged = first.NextFloat(-5f, 12.5f);
+                Assert.That(ranged, Is.GreaterThanOrEqualTo(-5f));
+                Assert.That(ranged, Is.LessThanOrEqualTo(12.5f));
+                Assert.AreEqual(ranged, second.NextFloat(-5f, 12.5f));
+            }
+
+            Assert.IsFalse(first.Chance(0f));
+            Assert.IsTrue(first.Chance(1f));
+            second.Chance(0f);
+            second.Chance(1f);
+
+            var items = new[] { "sword", "shield", "potion", "bow" };
+            Assert.AreEqual(first.Pick(items), second.Pick(items));
+
+            var deckA = new System.Collections.Generic.List<int> { 1, 2, 3, 4, 5, 6 };
+            var deckB = new System.Collections.Generic.List<int> { 1, 2, 3, 4, 5, 6 };
+            first.Shuffle(deckA);
+            second.Shuffle(deckB);
+            CollectionAssert.AreEqual(deckA, deckB);
+            CollectionAssert.AreEquivalent(new[] { 1, 2, 3, 4, 5, 6 }, deckA);
+        }
+
         private static void AssertStateEqual(MRandomState expected, MRandomState actual)
         {
             Assert.AreEqual(expected.Algorithm, actual.Algorithm);

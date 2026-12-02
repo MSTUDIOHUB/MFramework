@@ -11,6 +11,13 @@ namespace MFramework
         /// <returns>非 null 的锁对象，其生命周期必须覆盖同槽所有操作。</returns>
         object GetSynchronizationRoot(string slot);
 
+        /// <summary>检查指定槽位的主档或备份是否存在，无需读取全部字节。</summary>
+        /// <param name="slot">槽名。</param>
+        /// <param name="source">显式选择主档或备份。</param>
+        /// <returns>目标存在时返回 <see langword="true"/>。</returns>
+        /// <exception cref="MSaveStorageException">底层存储访问故障。</exception>
+        bool Exists(string slot, MSaveSource source);
+
         /// <summary>读取已发布快照的完整字节；只在目标确实不存在时返回 null。</summary>
         /// <param name="slot">槽名。</param>
         /// <param name="source">显式选择主档或备份。</param>
@@ -28,6 +35,12 @@ namespace MFramework
         /// <param name="preservePrevious">true 时保留原有效主档为备份；恢复损坏主档时必须为 false，以保留有效备份。</param>
         /// <exception cref="MSaveStorageException">发布前故障、平台不支持或提交结果未知。</exception>
         void Commit(string slot, byte[] snapshot, bool replaceExisting, bool preservePrevious);
+
+        /// <summary>删除指定槽位的主档与备份（如果存在）。</summary>
+        /// <param name="slot">槽名。</param>
+        /// <returns>至少删除了主档或备份之一时返回 <see langword="true"/>；原本就不存在时返回 <see langword="false"/>。</returns>
+        /// <exception cref="MSaveStorageException">删除已存在快照时发生存储故障。</exception>
+        bool Delete(string slot);
     }
 
     /// <summary>业务快照序列化策略；实现应验证业务所要求的数据形状，不能静默忽略损坏数据。</summary>

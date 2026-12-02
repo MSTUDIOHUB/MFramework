@@ -1,10 +1,11 @@
 using System;
+using System.Collections;
 using UnityEngine;
 
 namespace MFramework
 {
-    /// <summary>观察、诊断或取消一次由 <see cref="MSceneFlow"/> 执行的场景切换。</summary>
-    public sealed class MSceneFlowRequest : IDisposable
+    /// <summary>观察、诊断或取消一次由 <see cref="MSceneFlow"/> 执行的场景切换（支持在协程中直接 <c>yield return request</c>）。</summary>
+    public sealed class MSceneFlowRequest : IDisposable, IEnumerator
     {
         private MSceneFlow _owner;
         private float _progress;
@@ -88,6 +89,14 @@ namespace MFramework
         public bool IsDone => State == MSceneFlowState.Succeeded
             || State == MSceneFlowState.Failed
             || State == MSceneFlowState.Cancelled;
+
+        object IEnumerator.Current => null;
+
+        bool IEnumerator.MoveNext() => !IsDone;
+
+        void IEnumerator.Reset()
+        {
+        }
 
         /// <summary>
         /// 请求取消。普通阶段的用户命令会立即取消；Unity/Addressables 操作会先安全完成再收口。

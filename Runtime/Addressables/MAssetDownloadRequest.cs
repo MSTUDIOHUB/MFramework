@@ -1,14 +1,16 @@
 using System;
+using System.Collections;
 using UnityEngine.AddressableAssets;
 using UnityEngine.ResourceManagement.AsyncOperations;
 
 namespace MFramework
 {
-    /// <summary>观察某个 Addressables 地址或标签所依赖资源的下载过程。</summary>
-    public sealed class MAssetDownloadRequest : IMAddressablesRequest
+    /// <summary>观察某个 Addressables 地址或标签所依赖资源的下载过程（支持在协程中直接 <c>yield return request</c>）。</summary>
+    public sealed class MAssetDownloadRequest : IMAddressablesRequest, IEnumerator
     {
         private readonly object _key;
         private AsyncOperationHandle _handle;
+        private Action<MAssetDownloadRequest> _completed;
         private bool _isDisposed;
 
         internal MAssetDownloadRequest(object key, AsyncOperationHandle handle, MAssetScope scope)
@@ -16,12 +18,30 @@ namespace MFramework
             _key = key;
             _handle = handle;
             State = MAddressablesRequestState.Pending;
-            _handle.Completed += OnCompleted;
             scope?.Own(this);
+            _handle.Completed += OnCompleted;
         }
 
-        /// <summary>下载成功或失败后触发；请求已被放弃时不会触发。</summary>
-        public event Action<MAssetDownloadRequest> Completed;
+        /// <summary>下载成功或失败后触发一次；若订阅时请求已同步完成则立即回调；请求已被放弃时不会触发。</summary>
+        public event Action<MAssetDownloadRequest> Completed
+        {
+            add
+            {
+                if (value == null || _isDisposed || State == MAddressablesRequestState.Abandoned)
+                {
+                    return;
+                }
+
+                if (IsDone)
+                {
+                    value(this);
+                    return;
+                }
+
+                _completed += value;
+            }
+            remove => _completed -= value;
+        }
 
         /// <inheritdoc />
         public MAddressablesRequestState State { get; private set; }
@@ -37,6 +57,14 @@ namespace MFramework
         /// <inheritdoc />
         public bool IsDone => State != MAddressablesRequestState.Pending;
 
+        object IEnumerator.Current => null;
+
+        bool IEnumerator.MoveNext() => !IsDone;
+
+        void IEnumerator.Reset()
+        {
+        }
+
         /// <summary>停止后续回调；已经开始的下载仍由 Addressables 完成并清理。</summary>
         public void Dispose()
         {
@@ -46,7 +74,7 @@ namespace MFramework
             }
 
             _isDisposed = true;
-            Completed = null;
+            _completed = null;
             if (State == MAddressablesRequestState.Pending)
             {
                 State = MAddressablesRequestState.Abandoned;
@@ -78,7 +106,9 @@ namespace MFramework
             State = succeeded
                 ? MAddressablesRequestState.Succeeded
                 : MAddressablesRequestState.Failed;
-            Completed?.Invoke(this);
+            Action<MAssetDownloadRequest> handlers = _completed;
+            _completed = null;
+            handlers?.Invoke(this);
         }
     }
 }

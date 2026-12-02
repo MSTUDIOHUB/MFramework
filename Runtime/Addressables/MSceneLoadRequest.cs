@@ -1,15 +1,17 @@
 using System;
+using System.Collections;
 using UnityEngine.AddressableAssets;
 using UnityEngine.ResourceManagement.AsyncOperations;
 using UnityEngine.ResourceManagement.ResourceProviders;
 
 namespace MFramework
 {
-    /// <summary>观察一次 Addressables 场景加载，并持有成功加载的场景。</summary>
-    public sealed class MSceneLoadRequest : IMAddressablesRequest
+    /// <summary>观察一次 Addressables 场景加载，并持有成功加载的场景（支持在协程中直接 <c>yield return request</c>）。</summary>
+    public sealed class MSceneLoadRequest : IMAddressablesRequest, IEnumerator
     {
         private readonly object _key;
         private AsyncOperationHandle<SceneInstance> _handle;
+        private Action<MSceneLoadRequest> _completed;
         private bool _isDisposed;
 
         internal MSceneLoadRequest(object key, AsyncOperationHandle<SceneInstance> handle, MAssetScope scope)
@@ -17,12 +19,30 @@ namespace MFramework
             _key = key;
             _handle = handle;
             State = MAddressablesRequestState.Pending;
-            _handle.Completed += OnCompleted;
             scope?.Own(this);
+            _handle.Completed += OnCompleted;
         }
 
-        /// <summary>场景加载成功或失败后触发一次；请求已被放弃时不会触发。</summary>
-        public event Action<MSceneLoadRequest> Completed;
+        /// <summary>场景加载成功或失败后触发一次；若订阅时请求已同步完成则立即回调；请求已被放弃时不会触发。</summary>
+        public event Action<MSceneLoadRequest> Completed
+        {
+            add
+            {
+                if (value == null || _isDisposed || State == MAddressablesRequestState.Abandoned)
+                {
+                    return;
+                }
+
+                if (IsDone)
+                {
+                    value(this);
+                    return;
+                }
+
+                _completed += value;
+            }
+            remove => _completed -= value;
+        }
 
         /// <inheritdoc />
         public MAddressablesRequestState State { get; private set; }
@@ -40,6 +60,14 @@ namespace MFramework
 
         /// <summary>获取成功后的场景租约；请求成功前为 null。</summary>
         public MSceneLease Lease { get; private set; }
+
+        object IEnumerator.Current => null;
+
+        bool IEnumerator.MoveNext() => !IsDone;
+
+        void IEnumerator.Reset()
+        {
+        }
 
         /// <summary>
         /// 把成功结果的所有权从请求转移给调用方。
@@ -75,7 +103,7 @@ namespace MFramework
             }
 
             _isDisposed = true;
-            Completed = null;
+            _completed = null;
             if (State == MAddressablesRequestState.Pending)
             {
                 State = MAddressablesRequestState.Abandoned;
@@ -119,7 +147,9 @@ namespace MFramework
                 State = MAddressablesRequestState.Failed;
             }
 
-            Completed?.Invoke(this);
+            Action<MSceneLoadRequest> handlers = _completed;
+            _completed = null;
+            handlers?.Invoke(this);
         }
     }
 }

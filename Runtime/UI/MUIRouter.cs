@@ -8,23 +8,29 @@ namespace MFramework
     /// 导航操作不会同步重入。视图生命周期钩子抛出异常时，路由器会先恢复一致的可见状态与栈状态，
     /// 再把原异常交还给调用方；回滚阶段也失败时会抛出 <see cref="AggregateException"/>。
     /// </remarks>
-    public sealed class MUIRouter : IMFrameworkModule, IDisposable
+    public sealed class MUIRouter : IMFrameworkModule, IMFrameworkTickable, IDisposable
     {
         private readonly MUIService _ui;
         private readonly List<MUIPage> _pages = new List<MUIPage>();
         private readonly List<MUIPopup> _popups = new List<MUIPopup>();
         private readonly HashSet<MUIView> _boundViews = new HashSet<MUIView>();
+        private readonly Dictionary<MUIPopup, Action<MUIPopupResult>> _popupCloseCallbacks =
+            new Dictionary<MUIPopup, Action<MUIPopupResult>>();
 
+        private MFrameworkApp _app;
         private bool _isNavigating;
         private bool _isDisposed;
 
         /// <summary>为一个 UGUI 服务创建路由器。</summary>
         /// <param name="ui">持有已注册视图实例的服务。</param>
+        /// <param name="handleEscapeKey">是否在旧输入系统启用时自动响应键盘 Escape / Android 返回键触发 <see cref="RequestBack"/>。</param>
         /// <exception cref="ArgumentNullException"><paramref name="ui"/> 为 null。</exception>
         /// <exception cref="ObjectDisposedException"><paramref name="ui"/> 已经释放。</exception>
-        public MUIRouter(MUIService ui)
+        public MUIRouter(MUIService ui, bool handleEscapeKey = false)
         {
             _ui = ui ?? throw new ArgumentNullException(nameof(ui));
+            HandleEscapeKey = handleEscapeKey;
+            _ui.AttachedRouter = this;
             _ui.ViewCreated += BindView;
 
             try
@@ -34,6 +40,11 @@ namespace MFramework
             }
             catch
             {
+                if (ReferenceEquals(_ui.AttachedRouter, this))
+                {
+                    _ui.AttachedRouter = null;
+                }
+
                 _ui.ViewCreated -= BindView;
                 throw;
             }
@@ -45,6 +56,9 @@ namespace MFramework
 
         /// <summary>视图因校验失败而拒绝操作时触发。</summary>
         public event Action<MUIView, string> ActionRejected;
+
+        /// <summary>获取或设置是否在每帧自动监听键盘 Escape / Android 返回键并调用 <see cref="RequestBack"/>。</summary>
+        public bool HandleEscapeKey { get; set; }
 
         /// <summary>获取当前可见页面；首次 Push 之前返回 null。</summary>
         public MUIPage CurrentPage => _pages.Count == 0 ? null : _pages[_pages.Count - 1];
@@ -113,18 +127,28 @@ namespace MFramework
         public TPopup ShowPopup<TPopup>(object arguments = null)
             where TPopup : MUIPopup
         {
-            return ExecuteNavigation(() =>
-            {
-                TPopup popup = (TPopup)_ui.Show(typeof(TPopup), arguments);
-                int existingIndex = _popups.IndexOf(popup);
-                if (existingIndex >= 0)
-                {
-                    _popups.RemoveAt(existingIndex);
-                }
+            return ShowPopup<TPopup>(arguments, null);
+        }
 
-                _popups.Add(popup);
-                return popup;
-            });
+        /// <summary>在当前页面上方显示模态弹窗，并在关闭时回调结果（适合确认对话框等一线交互）。</summary>
+        /// <typeparam name="TPopup">已注册的弹窗类型。</typeparam>
+        /// <param name="onClosed">弹窗关闭后触发一次的结果回调。</param>
+        /// <returns>当前可见弹窗。</returns>
+        public TPopup ShowPopup<TPopup>(Action<MUIPopupResult> onClosed)
+            where TPopup : MUIPopup
+        {
+            return ShowPopup<TPopup>(null, onClosed);
+        }
+
+        /// <summary>在当前页面上方显示带参数的模态弹窗，并在关闭时回调结果。</summary>
+        /// <typeparam name="TPopup">已注册的弹窗类型。</typeparam>
+        /// <param name="arguments">传给弹窗的参数。</param>
+        /// <param name="onClosed">弹窗关闭后触发一次的结果回调。</param>
+        /// <returns>当前可见弹窗。</returns>
+        public TPopup ShowPopup<TPopup>(object arguments, Action<MUIPopupResult> onClosed)
+            where TPopup : MUIPopup
+        {
+            return ExecuteNavigation(() => (TPopup)ShowPopupCore(typeof(TPopup), arguments, onClosed));
         }
 
         /// <summary>关闭最上层弹窗，并传递语义化结果。</summary>
@@ -171,12 +195,33 @@ namespace MFramework
             return ExecuteNavigation(RequestBackCore);
         }
 
-        /// <summary>确认路由器尚未释放；视图绑定已在构造阶段完成。</summary>
+        /// <summary>关联框架应用，并向已绑定的视图补充注入 <see cref="MFrameworkApp"/>。</summary>
         /// <param name="app">持有此模块的框架应用。</param>
         /// <exception cref="ObjectDisposedException">路由器已经释放。</exception>
         public void Initialize(MFrameworkApp app)
         {
             ThrowIfDisposed();
+            _app = app;
+            foreach (MUIView view in _boundViews)
+            {
+                view?.AttachApp(app);
+            }
+        }
+
+        /// <inheritdoc />
+        public void Tick(MFrameTime time)
+        {
+            if (_isDisposed || _isNavigating || !HandleEscapeKey)
+            {
+                return;
+            }
+
+#if ENABLE_LEGACY_INPUT_MANAGER
+            if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Escape))
+            {
+                RequestBack();
+            }
+#endif
         }
 
         /// <summary>解除路由器订阅、隐藏受管视图，并清空导航状态。</summary>
@@ -217,18 +262,26 @@ namespace MFramework
             }
             finally
             {
+                if (ReferenceEquals(_ui.AttachedRouter, this))
+                {
+                    _ui.AttachedRouter = null;
+                }
+
                 _ui.ViewCreated -= BindView;
                 foreach (MUIView view in _boundViews)
                 {
                     if (view != null)
                     {
                         view.ActionRequested -= HandleActionRequested;
+                        view.AttachRouter(null);
                     }
                 }
 
                 _boundViews.Clear();
+                _popupCloseCallbacks.Clear();
                 _pages.Clear();
                 _popups.Clear();
+                _app = null;
                 RootBackRequested = null;
                 ActionRejected = null;
                 _isNavigating = false;
@@ -414,6 +467,28 @@ namespace MFramework
             return true;
         }
 
+        private MUIPopup ShowPopupCore(Type popupType, object arguments, Action<MUIPopupResult> onClosed)
+        {
+            MUIPopup popup = (MUIPopup)_ui.Show(popupType, arguments);
+            int existingIndex = _popups.IndexOf(popup);
+            if (existingIndex >= 0)
+            {
+                _popups.RemoveAt(existingIndex);
+            }
+
+            if (onClosed != null)
+            {
+                _popupCloseCallbacks[popup] = onClosed;
+            }
+            else
+            {
+                _popupCloseCallbacks.Remove(popup);
+            }
+
+            _popups.Add(popup);
+            return popup;
+        }
+
         private bool CloseTopPopupCore(MUIPopupResult result)
         {
             if (_popups.Count == 0)
@@ -422,11 +497,15 @@ namespace MFramework
             }
 
             MUIPopup popup = _popups[_popups.Count - 1];
+            MUIPopupResult effectiveResult = result ?? MUIPopupResult.Cancel();
+            Action<MUIPopupResult> closeCallback;
+            _popupCloseCallbacks.TryGetValue(popup, out closeCallback);
+            _popupCloseCallbacks.Remove(popup);
             var exceptions = new List<Exception>();
 
             try
             {
-                popup.ClosePopup(result ?? MUIPopupResult.Cancel());
+                popup.ClosePopup(effectiveResult);
             }
             catch (Exception closeException)
             {
@@ -435,6 +514,19 @@ namespace MFramework
 
             TryHide(popup, exceptions);
             _popups.RemoveAt(_popups.Count - 1);
+
+            if (closeCallback != null)
+            {
+                try
+                {
+                    closeCallback(effectiveResult);
+                }
+                catch (Exception callbackException)
+                {
+                    exceptions.Add(callbackException);
+                }
+            }
+
             MUIExceptionUtility.ThrowIfAny("弹窗关闭钩子发生异常；弹窗已经安全隐藏并移出栈。", exceptions);
             return true;
         }
@@ -457,7 +549,18 @@ namespace MFramework
 
         private void BindView(MUIView view)
         {
-            if (view != null && _boundViews.Add(view))
+            if (view == null)
+            {
+                return;
+            }
+
+            view.AttachRouter(this);
+            if (_app != null)
+            {
+                view.AttachApp(_app);
+            }
+
+            if (_boundViews.Add(view))
             {
                 view.ActionRequested += HandleActionRequested;
             }
@@ -488,6 +591,12 @@ namespace MFramework
                     return true;
                 case MUIActionResultType.Navigate:
                     PushCore(result.DestinationPageType, result.Arguments);
+                    return true;
+                case MUIActionResultType.ReplacePage:
+                    ReplaceCore(result.DestinationPageType, result.Arguments);
+                    return true;
+                case MUIActionResultType.OpenPopup:
+                    ShowPopupCore(result.DestinationPageType, result.Arguments, null);
                     return true;
                 case MUIActionResultType.Back:
                     return BackCore();

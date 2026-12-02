@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 
 namespace MFramework
 {
@@ -151,7 +152,7 @@ namespace MFramework
         }
 
         /// <summary>
-        /// 按照注册顺序 Tick 所有帧更新服务。
+        /// 按照注册顺序 Tick 所有帧更新服务。单个服务抛出异常不会阻止后续服务在本帧继续更新。
         /// </summary>
         /// <param name="time">缩放与非缩放的帧时间。</param>
         public void Tick(MFrameTime time)
@@ -161,15 +162,35 @@ namespace MFramework
                 return;
             }
 
+            List<Exception> exceptions = null;
             for (int i = 0; i < _orderedServices.Count; i++)
             {
                 IMFrameworkTickable tickable = _orderedServices[i] as IMFrameworkTickable;
-                tickable?.Tick(time);
+                if (tickable == null)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    tickable.Tick(time);
+                }
+                catch (Exception exception)
+                {
+                    if (exceptions == null)
+                    {
+                        exceptions = new List<Exception>();
+                    }
+
+                    exceptions.Add(exception);
+                }
             }
+
+            ThrowIfAny("MFrameworkApp 常规帧更新期间有一个或多个服务发生异常。", exceptions);
         }
 
         /// <summary>
-        /// 按照注册顺序 Tick 所有固定时间步长服务。
+        /// 按照注册顺序 Tick 所有固定时间步长服务。单个服务抛出异常不会阻止后续服务继续更新。
         /// </summary>
         /// <param name="fixedDeltaTime">固定时间步长，单位为秒。</param>
         public void FixedTick(float fixedDeltaTime)
@@ -179,15 +200,35 @@ namespace MFramework
                 return;
             }
 
+            List<Exception> exceptions = null;
             for (int i = 0; i < _orderedServices.Count; i++)
             {
                 IMFrameworkFixedTickable tickable = _orderedServices[i] as IMFrameworkFixedTickable;
-                tickable?.FixedTick(fixedDeltaTime);
+                if (tickable == null)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    tickable.FixedTick(fixedDeltaTime);
+                }
+                catch (Exception exception)
+                {
+                    if (exceptions == null)
+                    {
+                        exceptions = new List<Exception>();
+                    }
+
+                    exceptions.Add(exception);
+                }
             }
+
+            ThrowIfAny("MFrameworkApp 固定帧更新期间有一个或多个服务发生异常。", exceptions);
         }
 
         /// <summary>
-        /// 按照注册顺序 Tick 所有帧末更新服务。
+        /// 按照注册顺序 Tick 所有帧末更新服务。单个服务抛出异常不会阻止后续服务继续更新。
         /// </summary>
         /// <param name="time">缩放与非缩放的帧时间。</param>
         public void LateTick(MFrameTime time)
@@ -197,11 +238,31 @@ namespace MFramework
                 return;
             }
 
+            List<Exception> exceptions = null;
             for (int i = 0; i < _orderedServices.Count; i++)
             {
                 IMFrameworkLateTickable tickable = _orderedServices[i] as IMFrameworkLateTickable;
-                tickable?.LateTick(time);
+                if (tickable == null)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    tickable.LateTick(time);
+                }
+                catch (Exception exception)
+                {
+                    if (exceptions == null)
+                    {
+                        exceptions = new List<Exception>();
+                    }
+
+                    exceptions.Add(exception);
+                }
             }
+
+            ThrowIfAny("MFrameworkApp 帧末更新期间有一个或多个服务发生异常。", exceptions);
         }
 
         /// <summary>
@@ -307,6 +368,22 @@ namespace MFramework
             }
 
             return exceptions;
+        }
+
+        private static void ThrowIfAny(string message, List<Exception> exceptions)
+        {
+            if (exceptions == null || exceptions.Count == 0)
+            {
+                return;
+            }
+
+            if (exceptions.Count == 1)
+            {
+                ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
+                return;
+            }
+
+            throw new AggregateException(message, exceptions);
         }
     }
 }

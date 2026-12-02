@@ -204,6 +204,54 @@ namespace MFramework.Tests.EditMode
             Assert.That(Directory.Exists(_directory), Is.False);
         }
 
+        [Test]
+        public void ExistsDeleteAndResetAndSave_AllowCleanNewGameEvenAfterCorruptSlot()
+        {
+            MSave<int> save = CreateFileSave();
+            Assert.That(save.Exists("player"), Is.False);
+            Assert.That(save.Delete("player"), Is.False);
+
+            Assert.That(save.SaveOrOverwrite("player", 15).Succeeded, Is.True);
+            Assert.That(save.Exists("player"), Is.True);
+
+            // 破坏唯一主档且无备份时，常规覆盖保持安全拦截，而 ResetAndSave 允许显式重置开新档。
+            File.WriteAllBytes(MainPath, new byte[] { 9, 9, 9 });
+            Assert.That(save.SaveOrOverwrite("player", 30).Status, Is.EqualTo(MSaveStatus.Corrupt));
+
+            MSaveResult<int> reset = save.ResetAndSave("player", 100);
+            Assert.That(reset.Succeeded, Is.True, reset.Message);
+            Assert.That(reset.Metadata.Revision, Is.EqualTo(1));
+            Assert.That(save.Load("player").Value, Is.EqualTo(100));
+
+            Assert.That(save.Delete("player"), Is.True);
+            Assert.That(save.Exists("player"), Is.False);
+            Assert.That(save.Load("player").Status, Is.EqualTo(MSaveStatus.NotFound));
+        }
+
+        [Test]
+        public void PlatformSaveStorage_SupportsSaveLoadBackupRecoveryAndDeleteWithoutFileSystem()
+        {
+            var bridge = new InMemoryPlatformBridge();
+            bridge.Initialize(_ => { });
+            var storage = new MPlatformSaveStorage(bridge, "test.msave.");
+            var save = new MSave<int>(storage, new IntSerializer());
+
+            Assert.That(save.Exists("slot1"), Is.False);
+            Assert.That(save.SaveOrOverwrite("slot1", 12).Succeeded, Is.True);
+            Assert.That(save.SaveOrOverwrite("slot1", 24).Succeeded, Is.True);
+            Assert.That(save.Exists("slot1"), Is.True);
+            Assert.That(save.Load("slot1").Value, Is.EqualTo(24));
+
+            // 模拟平台主档字符串损坏，验证可从平台备份恢复
+            bridge.SaveString("test.msave.slot1.main", "!!!not_base64!!!");
+            Assert.That(save.Load("slot1").Status, Is.EqualTo(MSaveStatus.Corrupt));
+            Assert.That(save.RestoreBackup("slot1").Succeeded, Is.True);
+            Assert.That(save.Load("slot1").Value, Is.EqualTo(12));
+
+            Assert.That(save.Delete("slot1"), Is.True);
+            Assert.That(save.Exists("slot1"), Is.False);
+        }
+
         private MSave<int> CreateFileSave()
             => new MSave<int>(new MFileSaveStorage(_directory), new IntSerializer(), contentVersion: "content-1");
 
@@ -242,6 +290,8 @@ namespace MFramework.Tests.EditMode
             public bool BeforePublishFailure;
             public bool LoseConfirmation;
             public object GetSynchronizationRoot(string slot) => _sync;
+            public bool Exists(string slot, MSaveSource source)
+                => (source == MSaveSource.Main ? Main : _backup) != null;
             public byte[] Read(string slot, MSaveSource source)
                 => (byte[])(source == MSaveSource.Main ? Main : _backup)?.Clone();
             public void Commit(string slot, byte[] snapshot, bool replaceExisting, bool preservePrevious)
@@ -252,6 +302,38 @@ namespace MFramework.Tests.EditMode
                 Main = (byte[])snapshot.Clone();
                 if (LoseConfirmation) throw new IOException("已发布，但确认响应丢失。");
             }
+
+            public bool Delete(string slot)
+            {
+                bool existed = Main != null || _backup != null;
+                Main = null;
+                _backup = null;
+                return existed;
+            }
+        }
+
+        private sealed class InMemoryPlatformBridge : IMPlatformBridge
+        {
+            private readonly System.Collections.Generic.Dictionary<string, string> _data =
+                new System.Collections.Generic.Dictionary<string, string>();
+
+            public string Name => "MemoryBridge";
+            public bool IsReady { get; private set; }
+            public void Initialize(Action<MPlatformInitializationResult> completed)
+            {
+                IsReady = true;
+                completed?.Invoke(MPlatformInitializationResult.Success());
+            }
+
+            public void VibrateShort()
+            {
+            }
+
+            public string LoadString(string key, string fallback)
+                => _data.TryGetValue(key, out string value) ? value : fallback;
+
+            public void SaveString(string key, string value)
+                => _data[key] = value;
         }
     }
 }

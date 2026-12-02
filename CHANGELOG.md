@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.2.0] - 2026-12-02
+
+面向初学者的易用性升级、核心服务连接补齐与运行时稳定性修复。
+
+### 新增与易用性优化
+
+- **入口与全局服务获取**：为 `MGameEntry` 增加 `[DefaultExecutionOrder(-1000)]`、`[DisallowMultipleComponent]`、`OnInitialized(MFrameworkApp)` 启动钩子与可选 `DontDestroyOnLoad` 开关；新增受生命周期保护的 `MGame` 静态门面（`MGame.Get<T>()`、`TryGet<T>()`、`Has<T>()`），方便普通场景组件直接读取已注册服务。
+- **UGUI 自动注入与开发提效**：`MUIView` 自动注入 `App` 与 `Router`，内置 `GetService<T>()`、`ShowLifetime`（隐藏时自动清理）、`ViewLifetime`（销毁时自动清理）与一行自动解绑按钮监听的 `BindClick`；新增泛型基类 `MUIPage<TArgs>` 与 `MUIPopup<TArgs>`；`MUIRouter.ShowPopup` 新增 `onClosed` 结果回调重载及可选 `HandleEscapeKey` 返回键监听；`MUIActionResult` 新增 `OpenPopup<TPopup>` 与 `ReplaceWith<TPage>`。
+- **零配置原生场景流后端**：新增 `MUnitySceneFlowBackend` 与 `MSceneFlow.CreateForBuildScenes()`，支持无需配置 Addressables 直接切换 Unity `Build Settings` 中的 Additive 内容场景。
+- **存档补齐与小游戏存储适配**：`MSave<T>` 与 `IMSaveStorage` 新增 `Exists(slot)`、`Delete(slot)`、`ResetAndSave(slot, value)` 及 `SaveOrOverwrite(..., forceReset)`；新增静态快捷工厂 `MSave.CreateJson<T>()` 与兼容微信小游戏 / WebGL / `PlayerPrefs` 的 `MPlatformSaveStorage`（`MSave.CreatePlatformJson<T>()`）。
+- **面板资源清单与常用扩展**：
+  - 新增 `MUICatalog`、`MAudioCatalog`、`MPoolCatalog` 与 `MConfigCatalog` 四类 `ScriptableObject` 资源清单及对应 `RegisterCatalog` 批量注册入口；
+  - `MPoolKey` 与 `MAudioId` 支持 `[Serializable]` Inspector 序列化与 `string` 隐式转换；
+  - `MPool` 新增泛型组件获取 `Spawn<TComponent>(...)`、默认原点重载与不抛归属异常的 `TryDespawn`；
+  - `MAction` 新增 `Tween` 插值节点；
+  - 新增 `MRandomExtensions`（`NextFloat`、`NextBool`、`Chance`、`Pick`、`Shuffle`）；
+  - 为 `MActionHandle`、`MSceneFlowRequest` 及全部 `MAddressables` 请求实现 `IEnumerator`，支持在 Unity 协程中直接 `yield return` 等待完成；`MAddressables` 新增一行成功回调重载。
+- **编辑器一键工具与示例**：新增 `MFrameworkEditorTools`（一键创建标准 `UIRoot` 三层全屏结构、创建 `Bootstrap` 入口节点、编辑器下免运行一键校验项目全部 `MConfigAsset`）；新增 `Samples~/QuickStart` 零外部美术依赖的最小闭环可运行示例并在 `package.json` 注册。
+
+### 修复
+
+- 修复 `MAssetLoadRequest<TAsset>`、`MGameObjectInstantiateRequest`、`MSceneLoadRequest` 与 `MAssetDownloadRequest` 在底层操作同步完成（如 Editor 默认 `AssetDatabase` 模式或缓存命中）时丢失 `Completed` 订阅回调的问题。
+- 修复 `MActionRunner.Tick`、`MFrameworkApp.Tick/FixedTick/LateTick` 与 `MGameEntry` 中单个动作或模块抛出异常会导致同帧后续动作及模块跳过更新的问题。
+
 ## [0.1.0] - 2026-10-26
 
 首次以独立 UPM 包公开发布，采用 Apache License 2.0。

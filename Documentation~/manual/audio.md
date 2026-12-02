@@ -8,19 +8,18 @@ title: Audio 模块
 
 场景脚本各自创建 `AudioSource`，容易造成 BGM 叠播、短音效无限并发和音量设置不一致。`MAudio` 使用一个宿主对象，创建一条循环 BGM 声道和固定数量的 SFX 声道。
 
-## 最小示例
+## 最小示例（支持 `MAudioCatalog` 面板配置与字符串 ID）
+
+可在 Project 窗口通过 **Create > MFramework > Audio Catalog** 集中拖拽配置全部 BGM 与 SFX（`audio.RegisterCatalog(audioCatalog)`），或在代码中直接注册：
 
 ```csharp
-private static readonly MAudioId BattleBgm = new MAudioId("bgm.battle");
-private static readonly MAudioId HitSfx = new MAudioId("sfx.hit");
-
-// 先用稳定 ID 注册外部 Clip，再按同一个 ID 播放；MAudio 不拥有 Clip 的资源 Lease。
+// MAudioId 支持在 Inspector 序列化，也支持直接传入稳定字符串
 MAudio audio = new MAudio(audioHost, maxConcurrentSfx: 8);
-audio.Register(BattleBgm, battleClip);
-audio.Register(HitSfx, hitClip, minimumIntervalSeconds: 0.05f, maxConcurrentInstances: 3);
+audio.Register("bgm.battle", battleClip);
+audio.Register("sfx.hit", hitClip, minimumIntervalSeconds: 0.05f, maxConcurrentInstances: 3);
 
-audio.PlayBgm(BattleBgm);
-audio.PlaySfx(HitSfx, volumeScale: 0.8f);
+audio.PlayBgm("bgm.battle");
+audio.PlaySfx("sfx.hit", volumeScale: 0.8f);
 ```
 
 ## 当前能力

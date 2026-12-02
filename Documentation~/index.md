@@ -22,7 +22,11 @@ graph TD
 
 ## 5 分钟快速上手示例
 
-在常驻 Bootstrap 场景中创建一个 `GameObject`，挂载继承自 `MGameEntry` 的入口脚本：
+> **最快体验方式**：在 Package Manager 中展开 **MFramework > Samples**，点击导入 **QuickStart 最小闭环示例**，将 `QuickStartSampleEntry` 挂到任意空白场景的物体上点击 Play 即可直接运行！
+
+正式项目搭建步骤：
+1. 在菜单栏点击 **Tools > MFramework > 创建场景入口节点 (Bootstrap Host)**（自动生成带标准三层全屏锚点的 `UIRoot`、`AudioHost`、`PoolInactiveRoot` 与 `EventSystem`）。
+2. 在入口节点挂载继承自 `MGameEntry` 的脚本：
 
 ```csharp
 using MFramework;
@@ -31,25 +35,39 @@ using UnityEngine;
 public sealed class MyGameEntry : MGameEntry
 {
     [SerializeField] private MUIRoot uiRoot;
+    [SerializeField] private MUICatalog uiCatalog;       // Inspector 集中拖拽全部页面/弹窗预制体
+    [SerializeField] private MAudioCatalog audioCatalog; // Inspector 集中配置全部 BGM/SFX
     [SerializeField] private GameObject audioHost;
 
     protected override void Configure(MFrameworkApp app)
     {
-        // 1. 显式注册所需模块（按注册顺序正序初始化，退出时逆序关闭）
+        var audio = new MAudio(audioHost);
+        if (audioCatalog != null) audio.RegisterCatalog(audioCatalog);
+
+        MUIService ui = uiRoot.CreateService();
+        if (uiCatalog != null) ui.RegisterCatalog(uiCatalog);
+
+        // 显式注册所需模块（尚未配置 Addressables 时，可直接用 CreateForBuildScenes 切换原生场景）
         app.Register<IMEventBus>(new MEventBus())
            .Register(new MActionRunner())
            .Register(new MPool())
            .Register(new MConfig())
-           .Register(new MAudio(audioHost))
-           .Register(new MSceneFlow());
+           .Register(audio)
+           .Register(MSceneFlow.CreateForBuildScenes())
+           .Register(ui)
+           .Register(new MUIRouter(ui, handleEscapeKey: true));
+    }
 
-        // 2. 注册 UI 服务与路由器
-        MUIService ui = uiRoot.CreateService();
-        app.Register(ui)
-           .Register(new MUIRouter(ui));
+    protected override void OnInitialized(MFrameworkApp app)
+    {
+        app.Get<MUIRouter>().Push<MainMenuPage>();
     }
 }
 ```
+
+初始化完成后：
+- 在任何 `MUIPage` / `MUIPopup` 内部可直接使用内置的 `Router`、`GetService<MAudio>()`、`BindClick(...)` 与 `ShowLifetime`；
+- 在普通场景组件（如角色、敌人）中可通过 `MGame.Get<MPool>()` 安全读取服务。
 
 ## 14 个模块速查表
 

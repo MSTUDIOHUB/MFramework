@@ -9,13 +9,13 @@ MFramework 是 MSTUDIO 面向独立游戏开发者制作的轻量运行时框架
 在 Unity 或团结引擎的 Package Manager 中选择 **Add package from git URL**，输入：
 
 ```text
-https://github.com/MSTUDIOHUB/MFramework.git#v0.1.0
+https://github.com/MSTUDIOHUB/MFramework.git#v0.2.0
 ```
 
 也可以把下面一项加入项目 `Packages/manifest.json` 的现有 `dependencies` 对象：
 
 ```json
-"com.mstudio.mframework": "https://github.com/MSTUDIOHUB/MFramework.git#v0.1.0"
+"com.mstudio.mframework": "https://github.com/MSTUDIOHUB/MFramework.git#v0.2.0"
 ```
 
 仓库根目录就是 UPM 包，不需要添加 `?path=`。安装 Git 包需要本机 Git 可用。若需要修改框架源码，可将仓库克隆到宿主项目的 `Packages/com.mstudio.mframework`，作为嵌入式包使用。
@@ -33,13 +33,14 @@ https://github.com/MSTUDIOHUB/MFramework.git#v0.1.0
 
 | 模块 | 用途 |
 | --- | --- |
-| Core / Event / Action / StateMachine | 显式服务注册、模块生命周期、类型安全事件、动作编排与状态切换 |
-| Addressables / Pool / SceneFlow | 资源所有权、对象复用、分阶段的 Additive 内容场景切换 |
-| UI / Audio | UGUI 界面导航、BGM 与 SFX 管理 |
-| Config / Extensions / Platform | 配置及引用校验、常用扩展、可替换平台桥接 |
-| Random / Save | 可恢复的 PCG 随机流、带校验与版本迁移的完整快照存档 |
+| Core / Event / Action / StateMachine | 显式服务注册、`MGame` 门面、类型安全事件、含 `Tween` 插值的动作编排与状态切换 |
+| Addressables / Pool / SceneFlow | 资源所有权、泛型对象池复用、支持原生 `Build Settings` 与 Addressables 双后端的场景切换 |
+| UI / Audio | 一键创建三层 UGUI 导航（支持弹窗结果回调与自动解绑）、BGM 与 SFX 管理 |
+| Config / Extensions / Platform | 配置及编辑器一键校验、常用扩展、可替换平台桥接 |
+| Random / Save | 可恢复的 PCG 随机流（含浮点/概率/洗牌扩展）、一行创建的本地或小游戏平台快照存档 |
 
-业务脚本通过 `using MFramework;` 使用公开运行时 API。在常驻 Bootstrap 场景中以 `MGameEntry` 创建 `MFrameworkApp`，按需注册模块。完整接入代码见 [5 分钟快速上手](Documentation~/index.md)。
+- **1 分钟体验闭环**：在 Package Manager 中展开本包的 **Samples**，导入 **QuickStart 最小闭环示例**，在任意空白场景新建物体挂载 `QuickStartSampleEntry` 并点击 Play 即可运行。
+- **正式项目接入**：业务脚本只需一行 `using MFramework;`。可通过编辑器菜单 **Tools > MFramework > 创建场景入口节点 (Bootstrap Host)** 一键生成标准 UI 层级与宿主对象，再配合 `MUICatalog`、`MAudioCatalog`、`MPoolCatalog`、`MConfigCatalog` 在 Inspector 拖拽完成配置。完整代码见 [5 分钟快速上手](Documentation~/index.md)。
 
 框架采用显式注册与明确的资源释放入口；事件、动作等常规更新路径复用缓冲以减少分配。嵌套发布、缓冲扩容及异常路径仍可能产生分配，具体约束见各模块手册。
 

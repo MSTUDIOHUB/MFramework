@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
 using UnityEngine.ResourceManagement.AsyncOperations;
@@ -8,9 +9,9 @@ using UnityEngine.SceneManagement;
 namespace MFramework
 {
     /// <summary>
-    /// 观察一次 Addressables 场景卸载；尚未激活的场景会先完成激活，再被可靠卸载。
+    /// 观察一次 Addressables 场景卸载；尚未激活的场景会先完成激活，再被可靠卸载（支持在协程中直接 <c>yield return request</c>）。
     /// </summary>
-    public sealed class MSceneUnloadRequest : IMAddressablesRequest
+    public sealed class MSceneUnloadRequest : IMAddressablesRequest, IEnumerator
     {
         private readonly object _key;
         private readonly SceneInstance _sceneInstance;
@@ -129,6 +130,14 @@ namespace MFramework
 
         /// <summary>获取此次请求是否必须先激活场景才能卸载。</summary>
         public bool NeededActivation => _neededActivation;
+
+        object IEnumerator.Current => null;
+
+        bool IEnumerator.MoveNext() => !IsDone;
+
+        void IEnumerator.Reset()
+        {
+        }
 
         /// <summary>
         /// 停止业务侧观察，但不会中断必要的激活或卸载，也不会泄漏底层句柄。

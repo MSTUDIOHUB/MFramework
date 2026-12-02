@@ -41,6 +41,65 @@ namespace MFramework
             return LoadAssetAsync<TAsset>(key, scope);
         }
 
+        /// <summary>一行加载资源并在成功时直接交付资源实例（失败时默认输出错误日志或交给可选错误回调）。</summary>
+        /// <typeparam name="TAsset">期望得到的 Unity 资源类型。</typeparam>
+        /// <param name="key">Addressables 键。</param>
+        /// <param name="onSucceeded">加载成功后的回调，接收目标资源。</param>
+        /// <param name="scope">负责管理资源租约生命周期的作用域；强烈建议传入页面或场景的 <see cref="MAssetScope"/>。</param>
+        /// <param name="onFailed">可选失败回调；未指定时默认调用 <see cref="Debug.LogError(object)"/> 输出错误。</param>
+        /// <returns>底层加载请求。</returns>
+        public static MAssetLoadRequest<TAsset> LoadAssetAsync<TAsset>(
+            object key,
+            Action<TAsset> onSucceeded,
+            MAssetScope scope = null,
+            Action<MAddressablesError> onFailed = null)
+            where TAsset : UnityEngine.Object
+        {
+            if (onSucceeded == null)
+            {
+                throw new ArgumentNullException(nameof(onSucceeded));
+            }
+
+            MAssetLoadRequest<TAsset> request = LoadAssetAsync<TAsset>(key, scope);
+            request.Completed += completed =>
+            {
+                if (completed.State == MAddressablesRequestState.Succeeded)
+                {
+                    onSucceeded(completed.Lease.Asset);
+                }
+                else if (completed.State == MAddressablesRequestState.Failed)
+                {
+                    if (onFailed != null)
+                    {
+                        onFailed(completed.Error);
+                    }
+                    else
+                    {
+                        Debug.LogError(completed.Error);
+                    }
+                }
+            };
+            return request;
+        }
+
+        /// <summary>通过 <see cref="AssetReference"/> 一行加载资源并在成功时直接交付资源实例。</summary>
+        /// <typeparam name="TAsset">期望得到的 Unity 资源类型。</typeparam>
+        /// <param name="reference">已经配置的资源引用。</param>
+        /// <param name="onSucceeded">加载成功后的回调，接收目标资源。</param>
+        /// <param name="scope">可选的生命周期作用域。</param>
+        /// <param name="onFailed">可选失败回调；未指定时默认输出错误日志。</param>
+        /// <returns>底层加载请求。</returns>
+        public static MAssetLoadRequest<TAsset> LoadAssetAsync<TAsset>(
+            AssetReference reference,
+            Action<TAsset> onSucceeded,
+            MAssetScope scope = null,
+            Action<MAddressablesError> onFailed = null)
+            where TAsset : UnityEngine.Object
+        {
+            object key = GetRuntimeKey(reference);
+            return LoadAssetAsync(key, onSucceeded, scope, onFailed);
+        }
+
         /// <summary>实例化一个 Addressables 预制体，并可指定父节点。</summary>
         /// <param name="key">预制体地址或运行时键。</param>
         /// <param name="parent">可选的父级 Transform。</param>
@@ -76,6 +135,47 @@ namespace MFramework
         {
             object key = GetRuntimeKey(reference);
             return InstantiateAsync(key, parent, instantiateInWorldSpace, scope);
+        }
+
+        /// <summary>一行实例化 Addressables 预制体并在成功时直接交付实例对象。</summary>
+        /// <param name="key">预制体地址或运行时键。</param>
+        /// <param name="onSucceeded">实例化成功后的回调，接收新建的 <see cref="GameObject"/>。</param>
+        /// <param name="parent">可选的父级 Transform。</param>
+        /// <param name="scope">可选的生命周期作用域，销毁时自动释放实例。</param>
+        /// <param name="onFailed">可选失败回调；未指定时默认输出错误日志。</param>
+        /// <returns>底层实例化请求。</returns>
+        public static MGameObjectInstantiateRequest InstantiateAsync(
+            object key,
+            Action<GameObject> onSucceeded,
+            Transform parent = null,
+            MAssetScope scope = null,
+            Action<MAddressablesError> onFailed = null)
+        {
+            if (onSucceeded == null)
+            {
+                throw new ArgumentNullException(nameof(onSucceeded));
+            }
+
+            MGameObjectInstantiateRequest request = InstantiateAsync(key, parent, false, scope);
+            request.Completed += completed =>
+            {
+                if (completed.State == MAddressablesRequestState.Succeeded)
+                {
+                    onSucceeded(completed.Lease.Instance);
+                }
+                else if (completed.State == MAddressablesRequestState.Failed)
+                {
+                    if (onFailed != null)
+                    {
+                        onFailed(completed.Error);
+                    }
+                    else
+                    {
+                        Debug.LogError(completed.Error);
+                    }
+                }
+            };
+            return request;
         }
 
         /// <summary>通过 Addressables 加载场景。</summary>

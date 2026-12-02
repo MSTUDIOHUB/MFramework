@@ -200,6 +200,24 @@ namespace MFramework
                 new AudioRegistration(clip, minimumIntervalSeconds, maxConcurrentInstances));
         }
 
+        /// <summary>批量注册一个 <see cref="MAudioCatalog"/> 中配置的全部音频条目。</summary>
+        /// <param name="catalog">在 Inspector 中配置好的音频清单资产。</param>
+        public void RegisterCatalog(MAudioCatalog catalog)
+        {
+            ThrowIfUnavailable();
+            if (catalog == null)
+            {
+                throw new ArgumentNullException(nameof(catalog));
+            }
+
+            IReadOnlyList<MAudioCatalogEntry> entries = catalog.Entries;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                MAudioCatalogEntry entry = entries[i];
+                Register(entry.id, entry.clip, entry.minimumIntervalSeconds, entry.maxConcurrentInstances);
+            }
+        }
+
         /// <summary>
         /// 获取指定 ID 是否已经注册 AudioClip。
         /// </summary>

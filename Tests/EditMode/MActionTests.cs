@@ -190,5 +190,40 @@ namespace MFramework.Tests.EditMode
             Assert.That(runner.ActiveCount, Is.EqualTo(0));
             Assert.Throws<InvalidOperationException>(() => runner.Run(MAction.Delay(1f)));
         }
+
+        [Test]
+        public void Tween_InterpolatesFromStartToEndAndFinishesExact()
+        {
+            float current = -1f;
+            MActionRunner runner = new MActionRunner();
+            MActionHandle handle = runner.Run(MAction.Tween(10f, 30f, 1f, v => current = v));
+
+            Assert.That(current, Is.EqualTo(10f));
+            runner.Tick(0.5f, 0.5f);
+            Assert.That(current, Is.EqualTo(20f).Within(0.001f));
+            Assert.That(((System.Collections.IEnumerator)handle).MoveNext(), Is.True);
+
+            runner.Tick(0.6f, 0.6f);
+            Assert.That(current, Is.EqualTo(30f));
+            Assert.That(handle.Status, Is.EqualTo(MActionStatus.Completed));
+            Assert.That(((System.Collections.IEnumerator)handle).MoveNext(), Is.False);
+        }
+
+        [Test]
+        public void FailingAction_DoesNotSkipSubsequentActionsInSameTick()
+        {
+            bool secondCompleted = false;
+            MActionRunner runner = new MActionRunner();
+            MActionHandle failing = runner.Run(MAction.Custom(_ => throw new InvalidOperationException("boom")));
+            MActionHandle healthy = runner.Run(MAction.Sequence(
+                MAction.Delay(0.1f),
+                MAction.Callback(() => secondCompleted = true)));
+
+            Assert.Throws<InvalidOperationException>(() => runner.Tick(0.2f, 0.2f));
+
+            Assert.That(failing.Status, Is.EqualTo(MActionStatus.Failed));
+            Assert.That(healthy.Status, Is.EqualTo(MActionStatus.Completed));
+            Assert.That(secondCompleted, Is.True);
+        }
     }
 }

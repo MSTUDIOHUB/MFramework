@@ -6,10 +6,13 @@
 MRandom loot = MRandom.CreateStream(12345UL, "loot");
 MRandom visual = MRandom.CreateStream(12345UL, "visual");
 
-int index = loot.NextInt(10);        // 0 到 9，包含 0，不包含 10。
-int offset = loot.NextInt(-3, 4);    // -3 到 3。
-double chance = loot.NextDouble(); // [0, 1)，不会取到 1。
-uint bits = visual.NextUInt();     // 完整 32 位无符号整数。
+int index = loot.NextInt(10);              // 0 到 9，包含 0，不包含 10。
+int offset = loot.NextInt(-3, 4);          // -3 到 3。
+float angle = visual.NextFloat(0f, 360f);  // Unity 常用的单精度浮点区间。
+bool isCrit = loot.Chance(0.25f);          // 25% 概率命中判定。
+string drop = loot.Pick(dropTable);        // 从列表均匀随机抽取一项（另有 loot.Shuffle(list) 洗牌）。
+double chance = loot.NextDouble();         // [0, 1)，不会取到 1。
+uint bits = visual.NextUInt();             // 完整 32 位无符号整数。
 ```
 
 ## 算法与调用约定
